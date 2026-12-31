@@ -1,6 +1,30 @@
 import crypto from "node:crypto";
-import { GoogleGenAI, Type } from "@google/genai";
+import {
+  GoogleGenAI,
+  HarmBlockThreshold,
+  HarmCategory,
+  Type,
+} from "@google/genai";
 import { DIGITAL_SAMPLE_SCENARIOS, type SampleDigitalScenario } from "./samples";
+
+const SAFETY_SETTINGS_OFF = [
+  { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_NONE },
+  { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: HarmBlockThreshold.BLOCK_NONE },
+  {
+    category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+    threshold: HarmBlockThreshold.BLOCK_NONE,
+  },
+  {
+    category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+    threshold: HarmBlockThreshold.BLOCK_NONE,
+  },
+];
+
+let lastGeminiError: string | null = null;
+
+export function getLastGeminiError(): string | null {
+  return lastGeminiError;
+}
 import type {
   DigitalAnalysisResult,
   HighlightedPhrase,
@@ -346,6 +370,7 @@ Return exact verbatim substrings from the message in highlightedPhrases, explain
 Message:
 """${message}"""`,
       config: {
+        safetySettings: SAFETY_SETTINGS_OFF,
         responseMimeType: "application/json",
         responseJsonSchema: {
           type: Type.OBJECT,
@@ -498,7 +523,8 @@ Message:
       helplineGuidance: buildHelplineGuidance(severityScore, finalCategories),
       analyzedBy: "gemini",
     };
-  } catch {
+  } catch (err) {
+    lastGeminiError = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
     return baseline;
   }
 }
@@ -561,6 +587,7 @@ ${input.captionText ? `User context note: ${input.captionText}` : ""}`,
         },
       ],
       config: {
+        safetySettings: SAFETY_SETTINGS_OFF,
         responseMimeType: "application/json",
         responseJsonSchema: {
           type: Type.OBJECT,
@@ -712,7 +739,8 @@ ${input.captionText ? `User context note: ${input.captionText}` : ""}`,
       analyzedBy: "gemini",
       sha256Hash,
     };
-  } catch {
+  } catch (err) {
+    lastGeminiError = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
     return baseline;
   }
 }

@@ -4,16 +4,21 @@ import {
   analyzeScreenshotWithAI,
   checkImpersonationRisk,
   DIGITAL_SAMPLE_SCENARIOS,
+  getLastGeminiError,
 } from "@/lib/analyzer";
 import { getEffectiveUserId } from "@/lib/auth";
-import { getStorageBackendStatus, recordRecentScan } from "@/lib/db";
+import { getDbDiagnostic, getStorageBackendStatus, recordRecentScan } from "@/lib/db";
 
 export async function GET() {
   const storageBackend = await getStorageBackendStatus();
+  const dbDiag = getDbDiagnostic();
   return NextResponse.json({
     samples: DIGITAL_SAMPLE_SCENARIOS,
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    geminiError: getLastGeminiError(),
     storageBackend,
+    dbConfigured: dbDiag.dbConfigured,
+    dbError: dbDiag.dbError,
   });
 }
 

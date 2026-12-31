@@ -36,6 +36,12 @@ declare global {
   var __nirbhayaStore: StoreState | undefined;
   var __nirbhayaPgPool: Pool | undefined;
   var __nirbhayaPgReadyPromise: Promise<boolean> | undefined;
+  var __nirbhayaPgLastError: string | undefined;
+}
+
+function sanitizeDbError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[REDACTED_URL]").slice(0, 180);
 }
 
 function getConnectionString(): string | undefined {
@@ -845,7 +851,9 @@ async function getPgPool(): Promise<Pool | null> {
 
         return true;
       } catch (err) {
-        console.error("Supabase Postgres initialization failed, using local fallback:", err);
+        const cleanErr = sanitizeDbError(err);
+        globalThis.__nirbhayaPgLastError = cleanErr;
+        console.error("Supabase Postgres initialization failed, using local fallback:", cleanErr);
         return false;
       }
     })();
@@ -856,12 +864,20 @@ async function getPgPool(): Promise<Pool | null> {
     globalThis.__nirbhayaPgReadyPromise = undefined;
     return null;
   }
+  globalThis.__nirbhayaPgLastError = undefined;
   return pool;
 }
 
 export async function getStorageBackendStatus(): Promise<"supabase-postgres" | "local-fallback"> {
   const pool = await getPgPool();
   return pool ? "supabase-postgres" : "local-fallback";
+}
+
+export function getDbDiagnostic(): { dbConfigured: boolean; dbError: string | null } {
+  return {
+    dbConfigured: Boolean(getConnectionString()),
+    dbError: globalThis.__nirbhayaPgLastError || null,
+  };
 }
 
 function mapIncidentRow(r: Record<string, unknown>): PhysicalIncident {
