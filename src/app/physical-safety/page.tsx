@@ -19,6 +19,8 @@ import {
   Sparkles,
   PhoneCall,
   Layers,
+  LocateFixed,
+  Share2,
 } from "lucide-react";
 import type {
   CityId,
@@ -44,6 +46,8 @@ export default function PhysicalSafetyPage() {
   const [selectedIncident, setSelectedIncident] = useState<PhysicalIncident | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [routeSavedNotice, setRouteSavedNotice] = useState<string | null>(null);
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Incident form state
@@ -196,6 +200,49 @@ export default function PhysicalSafetyPage() {
     }
   };
 
+  const handleLocateMe = () => {
+    if (!navigator.geolocation) {
+      setGpsStatus("Geolocation is not supported in this browser.");
+      return;
+    }
+    setGpsStatus("Detecting GPS coordinates...");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = {
+          lat: Number(pos.coords.latitude.toFixed(5)),
+          lng: Number(pos.coords.longitude.toFixed(5)),
+        };
+        setUserLocation(coords);
+        setFormCoords(coords);
+        setGpsStatus(`Live GPS pinned: ${coords.lat}, ${coords.lng}`);
+        setTimeout(() => setGpsStatus(null), 4000);
+      },
+      () => {
+        setGpsStatus("Location permission denied or unavailable.");
+        setTimeout(() => setGpsStatus(null), 3500);
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  const handleSharePreAlert = async () => {
+    if (!comparison) return;
+    const locLine = userLocation
+      ? `My Live GPS: https://maps.google.com/?q=${userLocation.lat},${userLocation.lng}`
+      : `City: ${CITIES[city].name}`;
+    const text = `[NirbhayaNet Pre-Alert]\nTaking Safer Corridor: ${comparison.origin} -> ${comparison.destination} (Safety Score: ${comparison.safer.safetyScore}/100, ETA ${comparison.safer.durationMin} min).\n${locLine}\nCheck in with me if I don't confirm arrival.`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "NirbhayaNet Commute Pre-Alert", text });
+        return;
+      } catch {
+        // Fallback to WhatsApp URL
+      }
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  };
+
   const cityInfo = CITIES[city];
   const cityPresets = ROUTE_PRESETS.filter((p) => p.city === city);
 
@@ -297,6 +344,15 @@ export default function PhysicalSafetyPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleLocateMe}
+                className="px-3 py-1.5 rounded-xl bg-[#8F1434]/75 border border-[#F0C276]/55 text-[11px] font-mono-tech text-[#FFFFC8] inline-flex items-center gap-1.5 hover:bg-[#8F1434]"
+              >
+                <LocateFixed className="w-3.5 h-3.5 text-[#F0C276]" />
+                <span>USE MY GPS</span>
+              </button>
+
               {/* Map Tile Theme Toggle */}
               <button
                 type="button"
@@ -326,6 +382,10 @@ export default function PhysicalSafetyPage() {
             </div>
           </div>
 
+          {gpsStatus && (
+            <p className="text-xs font-mono-tech text-[#F0C276] px-1">{gpsStatus}</p>
+          )}
+
           <LiveSafetyMap
             city={city}
             tileTheme={tileTheme}
@@ -335,6 +395,7 @@ export default function PhysicalSafetyPage() {
             activeLayer={activeLayer}
             selectedIncidentId={selectedIncident?.id || null}
             draftCoords={drawerOpen ? formCoords : null}
+            userLocation={userLocation}
             onSelectIncident={(inc) => setSelectedIncident(inc)}
             onMapClick={handleMapClick}
           />
@@ -479,14 +540,24 @@ export default function PhysicalSafetyPage() {
                   </ul>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleSaveRoute}
-                  className="w-full btn-gold py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2"
-                >
-                  <BookmarkCheck className="w-4 h-4" />
-                  <span>Save {cityInfo.name} Corridor</span>
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleSaveRoute}
+                    className="btn-gold py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <BookmarkCheck className="w-4 h-4" />
+                    <span>Save Corridor</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSharePreAlert}
+                    className="btn-crimson-glass py-2.5 px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Share2 className="w-4 h-4 text-[#F0C276]" />
+                    <span>Share Pre-Alert</span>
+                  </button>
+                </div>
                 {routeSavedNotice && (
                   <p className="text-[11px] font-mono-tech text-[#FFFFC8] text-center">
                     {routeSavedNotice}

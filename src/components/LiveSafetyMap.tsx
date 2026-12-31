@@ -18,6 +18,7 @@ interface LiveSafetyMapProps {
   activeLayer: "both" | "safer" | "fastest";
   selectedIncidentId: string | null;
   draftCoords: { lat: number; lng: number } | null;
+  userLocation?: { lat: number; lng: number } | null;
   onSelectIncident: (inc: PhysicalIncident) => void;
   onMapClick: (coords: { lat: number; lng: number }) => void;
 }
@@ -31,6 +32,7 @@ export function LiveSafetyMap({
   activeLayer,
   selectedIncidentId,
   draftCoords,
+  userLocation,
   onSelectIncident,
   onMapClick,
 }: LiveSafetyMapProps) {
@@ -246,12 +248,44 @@ export function LiveSafetyMap({
         });
         L.marker([draftCoords.lat, draftCoords.lng], { icon: draftIcon }).addTo(group);
       }
+
+      // 6. Live User GPS Beacon
+      if (userLocation) {
+        L.circle([userLocation.lat, userLocation.lng], {
+          radius: 260,
+          color: "#FFFFC8",
+          weight: 1.5,
+          fillColor: "#F0C276",
+          fillOpacity: 0.2,
+        }).addTo(group);
+
+        const gpsIcon = L.divIcon({
+          className: "",
+          iconSize: [20, 20],
+          iconAnchor: [10, 10],
+          html: `<div style="width:20px;height:20px;border-radius:999px;background:#38BDF8;border:3px solid #FFFFC8;box-shadow:0 0 16px #38BDF8;"></div>`,
+        });
+        L.marker([userLocation.lat, userLocation.lng], { icon: gpsIcon })
+          .bindPopup(
+            `<div style="font-size:12px"><strong>Your Live GPS Location</strong><br/>${userLocation.lat.toFixed(
+              5
+            )}, ${userLocation.lng.toFixed(5)}</div>`
+          )
+          .addTo(group);
+      }
     })();
 
     return () => {
       active = false;
     };
-  }, [incidents, checkpoints, comparison, activeLayer, selectedIncidentId, draftCoords]);
+  }, [incidents, checkpoints, comparison, activeLayer, selectedIncidentId, draftCoords, userLocation]);
+
+  // Pan smoothly to GPS location when newly captured
+  useEffect(() => {
+    if (mapRef.current && userLocation) {
+      mapRef.current.flyTo([userLocation.lat, userLocation.lng], 14, { duration: 0.9 });
+    }
+  }, [userLocation]);
 
   return (
     <div

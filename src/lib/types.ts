@@ -130,6 +130,8 @@ export interface DigitalAnalysisResult {
   extractedLocations: string[];
   extractedTimeCues: string[];
   helplineGuidance: string;
+  imageAnalyzed?: boolean;
+  extractedTranscript?: string;
   analyzedBy: "gemini" | "heuristic-engine";
   sha256Hash: string;
   createdAt: string;

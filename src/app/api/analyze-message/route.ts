@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   analyzeMessageWithAI,
+  analyzeScreenshotWithAI,
   checkImpersonationRisk,
   DIGITAL_SAMPLE_SCENARIOS,
 } from "@/lib/analyzer";
@@ -37,12 +38,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ impersonation: result });
     }
 
-    const message = String(body.message || "").trim();
     const sourcePlatform = String(body.sourcePlatform || "Direct Message").trim();
+    const imageBase64 = body.imageBase64 ? String(body.imageBase64) : "";
+    const mimeType = body.mimeType ? String(body.mimeType) : "image/png";
+    const message = String(body.message || "").trim();
+
+    if (imageBase64) {
+      const result = await analyzeScreenshotWithAI({
+        imageBase64,
+        mimeType,
+        sourcePlatform,
+        captionText: message || undefined,
+      });
+      const { userId } = await getEffectiveUserId();
+      recordRecentScan({
+        userId,
+        messagePreview: `[Screenshot] ${result.message}`,
+        severityScore: result.severityScore,
+        riskLevel: result.riskLevel,
+        categories: result.categories,
+        analyzedBy: result.analyzedBy,
+      });
+      return NextResponse.json({ analysis: result });
+    }
 
     if (!message || message.length < 4) {
       return NextResponse.json(
-        { error: "Please enter a message (at least 4 characters) to analyze." },
+        { error: "Please enter a message or upload a chat screenshot to analyze." },
         { status: 400 }
       );
     }

@@ -198,6 +198,51 @@ export default function AboutPage() {
         </div>
       </section>
 
+      {/* Sustainable B2B2C & Impact Model */}
+      <section className="space-y-6">
+        <div className="space-y-2">
+          <span className="font-mono-tech text-xs uppercase tracking-[0.22em] text-[#F0C276]">
+            Deployment &amp; Sustainability Model
+          </span>
+          <h2 className="font-display text-3xl font-bold text-[#FFFFC8]">
+            Built to Scale Beyond a Prototype
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {[
+            {
+              tier: "FREE FOR WOMEN (B2C)",
+              title: "Core Commute & DigitalShield",
+              points:
+                "Free access to safer routes, DigitalShield text/screenshot threat scanning, and trusted circle pre-alerts so cost is never a barrier to safety.",
+            },
+            {
+              tier: "CAMPUS & HOSTELS (B2B)",
+              title: "Safe-Campus Institutional Mesh",
+              points:
+                "Per-campus SaaS license for universities (IITs, coaching hubs in Kanpur/Lucknow) with verified shuttle corridors, ICC-ready evidence exports, and pink-booth telemetry.",
+            },
+            {
+              tier: "ENTERPRISE & MOBILITY (B2B)",
+              title: "Night-Shift & API Partnerships",
+              points:
+                "Safety-compliance dashboards for IT/BPO late-shift teams plus Safer-Route API licensing for cab aggregators and campus transit apps.",
+            },
+          ].map((item) => (
+            <TiltGlassCard key={item.title} className="p-6 space-y-3">
+              <span className="font-mono-tech text-[10px] px-2.5 py-1 rounded-full bg-[#8F1434]/75 border border-[#F0C276]/45 text-[#FFFFC8]">
+                {item.tier}
+              </span>
+              <h3 className="font-display text-lg font-bold text-[#FFFFC8]">{item.title}</h3>
+              <p className="text-xs sm:text-sm text-[#FFFFC8]/80 leading-relaxed">
+                {item.points}
+              </p>
+            </TiltGlassCard>
+          ))}
+        </div>
+      </section>
+
       {/* Team Section */}
       <section className="space-y-8">
         <div className="space-y-2">

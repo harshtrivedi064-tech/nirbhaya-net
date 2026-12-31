@@ -18,6 +18,8 @@ import {
   Check,
   Sparkles,
   FileKey2,
+  ImagePlus,
+  X,
 } from "lucide-react";
 import { DIGITAL_SAMPLE_SCENARIOS } from "@/lib/analyzer";
 import type {
@@ -74,6 +76,11 @@ function HighlightedMessageView({
 export default function DigitalShieldPage() {
   const [message, setMessage] = useState(DIGITAL_SAMPLE_SCENARIOS[0].message);
   const [platform, setPlatform] = useState(DIGITAL_SAMPLE_SCENARIOS[0].platform);
+  const [uploadedImage, setUploadedImage] = useState<{
+    dataUrl: string;
+    mimeType: string;
+    name: string;
+  } | null>(null);
   const [scanning, setScanning] = useState(false);
   const [analysis, setAnalysis] = useState<DigitalAnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,8 +111,12 @@ export default function DigitalShieldPage() {
   }, []);
 
   const runAnalysis = useCallback(
-    async (msgText: string, plat: string) => {
-      if (!msgText.trim()) return;
+    async (
+      msgText: string,
+      plat: string,
+      imgOverride?: { dataUrl: string; mimeType: string } | null
+    ) => {
+      if (!msgText.trim() && !imgOverride?.dataUrl) return;
       setError(null);
       setScanning(true);
       setVaultMessage(null);
@@ -114,7 +125,12 @@ export default function DigitalShieldPage() {
           fetch("/api/analyze-message", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ message: msgText, sourcePlatform: plat }),
+            body: JSON.stringify({
+              message: msgText,
+              sourcePlatform: plat,
+              imageBase64: imgOverride?.dataUrl,
+              mimeType: imgOverride?.mimeType,
+            }),
           }),
           new Promise((r) => setTimeout(r, 650)), // smooth laser choreography
         ]);
@@ -132,6 +148,24 @@ export default function DigitalShieldPage() {
     },
     []
   );
+
+  const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setError("Please upload a screenshot smaller than 4 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      const imgObj = { dataUrl, mimeType: file.type || "image/png", name: file.name };
+      setUploadedImage(imgObj);
+      setError(null);
+      void runAnalysis(message, platform, imgObj);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const runImpersonationCheck = useCallback(async () => {
     setImpLoading(true);
@@ -375,12 +409,60 @@ export default function DigitalShieldPage() {
               </AnimatePresence>
             </div>
 
+            {/* Screenshot / Chat Image Upload (Gemini Vision) */}
+            <div className="rounded-2xl border border-dashed border-[#F0C276]/45 bg-[#120509]/70 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#FFFFC8] cursor-pointer hover:text-[#F0C276] transition-colors">
+                  <ImagePlus className="w-4 h-4 text-[#F0C276]" />
+                  <span>Upload Threat Screenshot (PNG / JPG)</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleImageFile}
+                    className="hidden"
+                  />
+                </label>
+                {uploadedImage && (
+                  <button
+                    type="button"
+                    onClick={() => setUploadedImage(null)}
+                    className="text-[11px] font-mono-tech text-rose-300 inline-flex items-center gap-1"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </div>
+
+              {uploadedImage ? (
+                <div className="flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={uploadedImage.dataUrl}
+                    alt="Uploaded threat screenshot"
+                    className="w-16 h-16 object-cover rounded-xl border border-[#F0C276]/50"
+                  />
+                  <div className="text-[11px] text-[#FFFFC8]/80 min-w-0">
+                    <p className="font-semibold truncate">{uploadedImage.name}</p>
+                    <p className="text-[#F0C276]">
+                      Ready for Gemini Vision OCR + SHA-256 hash
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-[#FFFFC8]/60">
+                  Upload Instagram, WhatsApp, or Telegram chat screenshots for AI OCR +
+                  forensic hashing.
+                </p>
+              )}
+            </div>
+
             {error && <p className="text-xs text-rose-400">{error}</p>}
 
             <button
               type="button"
               disabled={scanning}
-              onClick={() => runAnalysis(message, platform)}
+              onClick={() => runAnalysis(message, platform, uploadedImage)}
               className="w-full btn-gold py-3 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60"
             >
               <ScanSearch className="w-4 h-4" />
@@ -417,6 +499,11 @@ export default function DigitalShieldPage() {
                       <span className="font-mono-tech text-[10px] px-2.5 py-1 rounded-full bg-[#8F1434]/60 border border-[#F0C276]/35 text-[#FFFFC8]">
                         {analysis.confidenceScore}% CONFIDENCE
                       </span>
+                      {analysis.imageAnalyzed && (
+                        <span className="font-mono-tech text-[10px] px-2.5 py-1 rounded-full bg-[#F0C276]/20 border border-[#F0C276]/55 text-[#FFFFC8]">
+                          SCREENSHOT FORENSICS
+                        </span>
+                      )}
                       <span className="font-mono-tech text-[10px] text-[#FFFFC8]/75">
                         {analysis.sourcePlatform}
                       </span>

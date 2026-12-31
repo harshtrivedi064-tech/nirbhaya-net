@@ -543,6 +543,220 @@ Message:
   }
 }
 
+export async function analyzeScreenshotWithAI(input: {
+  imageBase64: string;
+  mimeType: string;
+  sourcePlatform: string;
+  captionText?: string;
+}): Promise<DigitalAnalysisResult> {
+  const createdAt = new Date().toISOString();
+  const cleanBase64 = input.imageBase64.replace(/^data:[^;]+;base64,/, "");
+  const sha256Hash = crypto
+    .createHash("sha256")
+    .update(Buffer.from(cleanBase64, "base64"))
+    .update(`|${input.sourcePlatform}|${createdAt}`)
+    .digest("hex");
+
+  const fallbackText =
+    input.captionText?.trim() ||
+    "Uploaded chat screenshot preserved with cryptographic SHA-256 fingerprint.";
+  const baseline = deterministicAnalyzeMessage(fallbackText, input.sourcePlatform);
+  baseline.sha256Hash = sha256Hash;
+  baseline.imageAnalyzed = true;
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return {
+      ...baseline,
+      extractedTranscript: input.captionText?.trim() || undefined,
+      reasoning: input.captionText?.trim()
+        ? `${baseline.reasoning} Screenshot image hashed with SHA-256.`
+        : "Screenshot preserved with forensic SHA-256 hash. Add GEMINI_API_KEY in Vercel to enable automatic OCR text extraction from chat screenshots, or paste message text alongside the image.",
+    };
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `You are NirbhayaNet DigitalShield Vision Forensics AI.
+Read all text visible in this ${input.sourcePlatform} chat/DM/social screenshot (English, Hindi, or Hinglish).
+1. Transcribe the threatening/relevant messages verbatim into extractedTranscript.
+2. Identify verbatim dangerous substrings in highlightedPhrases with explanations.
+3. Score severityScore (0-100), confidenceScore (0-100), detectedTone, intentSummary, dimensionScores (psychologicalPressure, physicalStalkingRisk, privacyDoxxingRisk, identityDeceptionRisk), categories from [Harassment, Stalking, Coercion, Impersonation, Doxxing, Safe], physical locations in extractedLocations, and time cues in extractedTimeCues.
+${input.captionText ? `User context note: ${input.captionText}` : ""}`,
+            },
+            {
+              inlineData: {
+                mimeType: input.mimeType || "image/png",
+                data: cleanBase64,
+              },
+            },
+          ],
+        },
+      ],
+      config: {
+        responseMimeType: "application/json",
+        responseJsonSchema: {
+          type: Type.OBJECT,
+          properties: {
+            extractedTranscript: { type: Type.STRING },
+            severityScore: { type: Type.INTEGER },
+            confidenceScore: { type: Type.INTEGER },
+            detectedTone: { type: Type.STRING },
+            intentSummary: { type: Type.STRING },
+            categories: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            dimensionScores: {
+              type: Type.OBJECT,
+              properties: {
+                psychologicalPressure: { type: Type.INTEGER },
+                physicalStalkingRisk: { type: Type.INTEGER },
+                privacyDoxxingRisk: { type: Type.INTEGER },
+                identityDeceptionRisk: { type: Type.INTEGER },
+              },
+            },
+            reasoning: { type: Type.STRING },
+            highlightedPhrases: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  phrase: { type: Type.STRING },
+                  category: { type: Type.STRING },
+                  explanation: { type: Type.STRING },
+                },
+              },
+            },
+            extractedLocations: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            extractedTimeCues: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+          },
+          propertyOrdering: [
+            "extractedTranscript",
+            "severityScore",
+            "confidenceScore",
+            "detectedTone",
+            "intentSummary",
+            "categories",
+            "dimensionScores",
+            "reasoning",
+            "highlightedPhrases",
+            "extractedLocations",
+            "extractedTimeCues",
+          ],
+        },
+      },
+    });
+
+    if (!response.text) return baseline;
+    const parsed = JSON.parse(response.text) as {
+      extractedTranscript?: string;
+      severityScore?: number;
+      confidenceScore?: number;
+      detectedTone?: string;
+      intentSummary?: string;
+      categories?: string[];
+      dimensionScores?: Partial<ThreatDimensionScores>;
+      reasoning?: string;
+      highlightedPhrases?: Array<{
+        phrase?: string;
+        category?: string;
+        explanation?: string;
+      }>;
+      extractedLocations?: string[];
+      extractedTimeCues?: string[];
+    };
+
+    const transcript = parsed.extractedTranscript?.trim() || fallbackText;
+    const validCategories = (parsed.categories || []).filter((c): c is ThreatCategory =>
+      ["Harassment", "Stalking", "Coercion", "Impersonation", "Doxxing", "Safe"].includes(c)
+    );
+    const finalCategories: ThreatCategory[] =
+      validCategories.length > 0 ? validCategories : baseline.categories;
+    const severityScore =
+      typeof parsed.severityScore === "number"
+        ? Math.max(0, Math.min(100, Math.round(parsed.severityScore)))
+        : baseline.severityScore;
+    const confidenceScore =
+      typeof parsed.confidenceScore === "number"
+        ? Math.max(55, Math.min(99, Math.round(parsed.confidenceScore)))
+        : 92;
+
+    const phrases: HighlightedPhrase[] = (parsed.highlightedPhrases || [])
+      .filter((p) => p.phrase)
+      .map((p) => ({
+        phrase: p.phrase!,
+        category: (["Harassment", "Stalking", "Coercion", "Impersonation", "Doxxing", "Safe"].includes(
+          p.category || ""
+        )
+          ? p.category
+          : "Harassment") as ThreatCategory,
+        weight: 24,
+        explanation: p.explanation || "Extracted visually from screenshot by Gemini Vision.",
+      }));
+
+    const finalLocations = parsed.extractedLocations || [];
+
+    return {
+      ...baseline,
+      message: transcript,
+      extractedTranscript: transcript,
+      imageAnalyzed: true,
+      severityScore,
+      confidenceScore,
+      detectedTone: parsed.detectedTone || baseline.detectedTone,
+      intentSummary: parsed.intentSummary || baseline.intentSummary,
+      riskLevel: scoreToRiskLevel(severityScore),
+      categories: finalCategories,
+      dimensionScores: {
+        psychologicalPressure: Math.max(
+          0,
+          Math.min(100, Math.round(parsed.dimensionScores?.psychologicalPressure ?? severityScore))
+        ),
+        physicalStalkingRisk: Math.max(
+          0,
+          Math.min(100, Math.round(parsed.dimensionScores?.physicalStalkingRisk ?? 20))
+        ),
+        privacyDoxxingRisk: Math.max(
+          0,
+          Math.min(100, Math.round(parsed.dimensionScores?.privacyDoxxingRisk ?? 20))
+        ),
+        identityDeceptionRisk: Math.max(
+          0,
+          Math.min(100, Math.round(parsed.dimensionScores?.identityDeceptionRisk ?? 20))
+        ),
+      },
+      highlightedPhrases: phrases.length > 0 ? phrases : baseline.highlightedPhrases,
+      reasoning: parsed.reasoning || baseline.reasoning,
+      extractedLocations: finalLocations,
+      extractedTimeCues: parsed.extractedTimeCues || [],
+      recommendedActions: buildRecommendedActions(
+        severityScore,
+        finalCategories,
+        finalLocations
+      ),
+      helplineGuidance: buildHelplineGuidance(severityScore, finalCategories),
+      analyzedBy: "gemini",
+      sha256Hash,
+    };
+  } catch {
+    return baseline;
+  }
+}
+
 export function checkImpersonationRisk(input: {
   handle: string;
   claimedName: string;
