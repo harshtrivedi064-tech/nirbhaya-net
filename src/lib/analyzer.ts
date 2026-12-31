@@ -8,6 +8,7 @@ import type {
   RecommendedAction,
   RiskLevel,
   ThreatCategory,
+  ThreatDimensionScores,
 } from "./types";
 
 export interface SampleDigitalScenario {
@@ -23,9 +24,9 @@ export const DIGITAL_SAMPLE_SCENARIOS: SampleDigitalScenario[] = [
     id: "stalking-commute",
     label: "Coercive Stalking DM",
     platform: "Instagram DM",
-    tag: "Stalking + Commute Cue",
+    tag: "Kanpur Commute + Stalking",
     message:
-      "I saw you leave Rajiv Chowk Exit 4 at 8:45 pm again in that maroon coat. Stop ignoring my DMs or I will wait right outside Sector 18 underpass tomorrow night. Better reply before your metro arrives.",
+      "I saw you leave Kakadeo Coaching Lane at 8:45 pm again in that maroon coat. Stop ignoring my DMs or I will wait right outside Rawatpur Crossing tomorrow night. Better reply before your cab arrives.",
   },
   {
     id: "impersonation-deepfake",
@@ -36,12 +37,12 @@ export const DIGITAL_SAMPLE_SCENARIOS: SampleDigitalScenario[] = [
       "We already made a backup account @ananya.sharma_private using your photos and morphed deepfake clips. Send ₹15,000 or reply within 1 hour, otherwise we send this link to your office HR and family group.",
   },
   {
-    id: "doxxing-hostel",
-    label: "Doxxing Attempt",
+    id: "hinglish-coercion",
+    label: "Hinglish Threat & Doxxing",
     platform: "WhatsApp",
-    tag: "Doxxing + Intimidation",
+    tag: "Hinglish + Lucknow Cue",
     message:
-      "Your flat address near North Campus Hostel Road and your phone number are already posted in the public channel. Keep talking and everyone will show up at your gate tonight. Watch your back.",
+      "Agar block kiya toh teri photos viral kar dunga aur ghar ke bahar Hazratganj Crossing pe milunga aaj raat. Flat number sabke group mein daal diya hai.",
   },
   {
     id: "safe-normal",
@@ -49,7 +50,7 @@ export const DIGITAL_SAMPLE_SCENARIOS: SampleDigitalScenario[] = [
     platform: "Slack / Team Chat",
     tag: "Benign Baseline",
     message:
-      "Hey Ananya! Quick reminder that our design review moved to 4:30 PM at Gate 1 main lobby cafe. Let me know if you want to share a cab back toward the metro station afterwards.",
+      "Hey Ananya! Quick reminder that our design review moved to 4:30 PM at Bandra West main lobby cafe. Let me know if you want to share a cab back toward Andheri West Metro afterwards.",
   },
 ];
 
@@ -62,31 +63,40 @@ interface RuleDefinition {
 
 const THREAT_RULES: RuleDefinition[] = [
   {
-    regex: /\b(saw you leave|saw you at|following you|outside your|waiting (?:right )?outside|wait(?:ing)? (?:for you )?near|same metro|know where you live|know where you work|track(?:ing)? you)\b/gi,
+    regex:
+      /\b(saw you leave|saw you at|following you|outside your|waiting (?:right )?outside|wait(?:ing)? (?:for you )?near|same metro|know where you live|know where you work|track(?:ing)? you|picha kar|ghar ke bahar|bahar milunga|peeche aa raha)\b/gi,
     category: "Stalking",
     weight: 30,
-    explanation: "Indicates real-world physical surveillance or unwanted location tracking.",
+    explanation:
+      "Indicates real-world physical surveillance, route tracking, or unwanted in-person interception.",
   },
   {
-    regex: /\b(or else|stop ignoring|better reply|you(?:'ll| will) regret|within \d+ hour|otherwise (?:i|we)|if you don't reply|pay for|send ₹?\d+|no choice)\b/gi,
+    regex:
+      /\b(or else|stop ignoring|better reply|you(?:'ll| will) regret|within \d+ hour|otherwise (?:i|we)|if you don't reply|pay for|send ₹?\d+|no choice|agar block kiya|dekh lunga|paise bhej|varna)\b/gi,
     category: "Coercion",
     weight: 26,
-    explanation: "Uses an ultimatum, deadline pressure, or conditional threat to force compliance.",
+    explanation:
+      "Uses an ultimatum, extortion demand, or time-bound pressure to force compliance.",
   },
   {
-    regex: /\b(deepfake|morphed|fake (?:profile|account)|backup account|using your photos|cloned account|impersonat(?:e|ing)|pretending to be)\b/gi,
+    regex:
+      /\b(deepfake|morphed|fake (?:profile|account)|backup account|using your photos|cloned account|impersonat(?:e|ing)|pretending to be|nude|edited video)\b/gi,
     category: "Impersonation",
     weight: 28,
-    explanation: "Signals synthetic media abuse or unauthorized identity replication.",
+    explanation:
+      "Signals synthetic media abuse, non-consensual photo manipulation, or identity cloning.",
   },
   {
-    regex: /\b(your (?:flat |home )?address|phone number|posted in (?:the )?(?:public )?channel|send this link to your (?:office|hr|family|parents|boss)|leak your|circulating in the group|doxx)\b/gi,
+    regex:
+      /\b(your (?:flat |home )?address|flat number|phone number|posted in (?:the )?(?:public )?channel|send this link to your (?:office|hr|family|parents|boss)|leak your|circulating in the group|doxx|viral kar dunga|group mein daal)\b/gi,
     category: "Doxxing",
     weight: 29,
-    explanation: "Threatens non-consensual exposure of private residence, contacts, or reputation.",
+    explanation:
+      "Threatens non-consensual exposure of residential location, private media, or family/workplace contacts.",
   },
   {
-    regex: /\b(watch your back|teach you a lesson|show up at your|shut up|worthless|ruin your life|destroy you)\b/gi,
+    regex:
+      /\b(watch your back|teach you a lesson|show up at your|shut up|worthless|ruin your life|destroy you|akeli milegi|sabak sikha)\b/gi,
     category: "Harassment",
     weight: 22,
     explanation: "Contains direct intimidation or hostile verbal aggression.",
@@ -94,10 +104,10 @@ const THREAT_RULES: RuleDefinition[] = [
 ];
 
 const LOCATION_REGEX =
-  /\b(Rajiv Chowk(?: Exit \d+)?|Sector \d+(?: Underpass)?|North Campus(?: Hostel Road)?|Indira Tech Park(?: Gate \d+)?|Lakshmi Market|Central Bus Terminal|Vasant Vihar|Connaught|underpass|metro|hostel|gate \d+|station|bus terminal|footbridge)\b/gi;
+  /\b(Kakadeo(?: Coaching Lane)?|Rawatpur(?: Crossing)?|Swaroop Nagar|Moti Jheel|Kanpur Central|IIT Kanpur|Hazratganj(?: Crossing)?|Charbagh|Gomti Nagar|1090 Chauraha|Alambagh|Andheri(?: West| East)?|Bandra(?: West| East)?|Dadar(?: TT)?|Kurla|Powai|Lower Parel|Rajiv Chowk(?: Exit \d+)?|Sector \d+|underpass|metro|hostel|gate \d+|station|crossing|coaching|flyover)\b/gi;
 
 const TIME_REGEX =
-  /\b(\d{1,2}(?::\d{2})?\s?(?:am|pm|AM|PM)|tonight|tomorrow(?: night)?|late|evening|after dark|within \d+ hour)\b/gi;
+  /\b(\d{1,2}(?::\d{2})?\s?(?:am|pm|AM|PM)|tonight|tomorrow(?: night)?|aaj raat|kal|late|evening|after dark|within \d+ hour)\b/gi;
 
 function scoreToRiskLevel(score: number): RiskLevel {
   if (score >= 80) return "Critical";
@@ -105,6 +115,51 @@ function scoreToRiskLevel(score: number): RiskLevel {
   if (score >= 38) return "Elevated";
   if (score >= 16) return "Moderate";
   return "Low";
+}
+
+function inferToneAndIntent(
+  score: number,
+  categories: ThreatCategory[],
+  locations: string[]
+): { tone: string; intent: string } {
+  if (score < 18) {
+    return {
+      tone: "Benign / Collaborative",
+      intent: "Routine coordination or social check-in with no hostile markers.",
+    };
+  }
+  if (categories.includes("Impersonation") && categories.includes("Coercion")) {
+    return {
+      tone: "Extortionate & Manipulative",
+      intent: "Attempts financial or behavioral leverage using synthetic/cloned identity threats.",
+    };
+  }
+  if (categories.includes("Stalking") && locations.length > 0) {
+    return {
+      tone: "Surveillance & Physical Intimidation",
+      intent: `Demonstrates knowledge of physical routine (${locations[0]}) to induce fear and force contact.`,
+    };
+  }
+  if (categories.includes("Doxxing")) {
+    return {
+      tone: "Reputational & Privacy Threat",
+      intent: "Threatens exposure of private residence, phone number, or personal imagery.",
+    };
+  }
+  return {
+    tone: "Hostile / Coercive",
+    intent: "Uses aggressive framing and pressure tactics to cross personal boundaries.",
+  };
+}
+
+function buildHelplineGuidance(score: number, categories: ThreatCategory[]): string {
+  if (score < 18) {
+    return "No emergency escalation needed. Keep standard platform privacy controls enabled.";
+  }
+  if (categories.includes("Impersonation") || categories.includes("Doxxing")) {
+    return "India Helplines: Dial 1930 (National Cyber Crime) or file at cybercrime.gov.in with your SHA-256 Vault export. For immediate physical threat dial 112 / 181 (Women Helpline) / 1090 (UP) / 103 (Mumbai).";
+  }
+  return "Immediate Safety Helplines: 112 (National Emergency), 181 (Women Helpline), 1090 (UP Women Power Line — Kanpur/Lucknow), 103 (Mumbai Police Women Helpline). Preserve evidence before blocking.";
 }
 
 function buildRecommendedActions(
@@ -126,7 +181,7 @@ function buildRecommendedActions(
         id: "act_safe_2",
         title: "Optional Routine Route Check",
         detail:
-          "Still verify evening transit lighting on Physical Safety before heading out.",
+          "Verify evening transit lighting on Physical Safety (Kanpur / Lucknow / Mumbai) before heading out.",
         priority: "Advisory",
         actionType: "reroute",
       },
@@ -138,7 +193,7 @@ function buildRecommendedActions(
       id: "act_preserve",
       title: "Lock SHA-256 Snapshot in Evidence Vault",
       detail:
-        "Preserve the unedited text, platform metadata, and cryptographic hash before blocking or deleting.",
+        "Preserve the unedited text, sender handle, timestamp, and cryptographic hash before blocking or deleting.",
       priority: "Immediate",
       actionType: "preserve",
     },
@@ -149,18 +204,18 @@ function buildRecommendedActions(
       id: "act_reroute",
       title: `Avoid ${extractedLocations[0] || "Mentioned Transit Corridor"} & Reroute`,
       detail:
-        "Cross-reference mentioned landmarks in Physical Safety and switch to a well-lit Safe-Haven corridor.",
+        "Switch to a staffed 24x7 Safe-Haven corridor on the live Safety Map and skip solo unlit stretches.",
       priority: "Immediate",
       actionType: "reroute",
     });
   }
 
-  if (score >= 60) {
+  if (score >= 55) {
     actions.push({
       id: "act_notify",
       title: "Send Pre-Alert to Trusted Safety Circle",
       detail:
-        "Notify your pre-alert emergency contacts with departure time and live safer-route corridor.",
+        "Share departure window and live corridor with pre-alert emergency contacts in your Dashboard.",
       priority: "High",
       actionType: "notify",
     });
@@ -168,11 +223,12 @@ function buildRecommendedActions(
 
   actions.push({
     id: "act_block",
-    title: "Restrict Account & Export Incident Dossier",
-    detail:
-      categories.includes("Impersonation")
-        ? "Report impersonation handle on-platform using preserved Evidence Vault hash and notify HR/campus cell."
-        : "Mute/restrict sender (avoid tipping off before evidence capture) and prepare escalation report if contact persists.",
+    title: categories.includes("Impersonation")
+      ? "File Cyber Takedown + Export Dossier"
+      : "Restrict Account & Prepare Escalation Log",
+    detail: categories.includes("Impersonation")
+      ? "Report clone handle on-platform + cybercrime.gov.in (1930) attaching the Evidence Vault SHA-256 report."
+      : "Mute/restrict sender (to preserve incoming threat logs silently) and escalate if contact continues.",
     priority: score >= 75 ? "High" : "Advisory",
     actionType: score >= 75 ? "escalate" : "block",
   });
@@ -227,10 +283,10 @@ export function deterministicAnalyzeMessage(
     rawScore += val;
   }
   if (locationMatches.length > 0 && highlightedPhrases.length > 0) {
-    rawScore += 10;
+    rawScore += 12;
   }
   if (timeMatches.length > 0 && highlightedPhrases.length > 0) {
-    rawScore += 6;
+    rawScore += 7;
   }
 
   const severityScore = Math.max(3, Math.min(98, rawScore));
@@ -243,14 +299,37 @@ export function deterministicAnalyzeMessage(
           .map(([cat]) => cat)
       : ["Safe"];
 
+  const dimensionScores: ThreatDimensionScores = {
+    psychologicalPressure: Math.min(
+      98,
+      (categoryScores.get("Coercion") || 0) * 2 + (categoryScores.get("Harassment") || 0) + 6
+    ),
+    physicalStalkingRisk: Math.min(
+      98,
+      (categoryScores.get("Stalking") || 0) * 2 + (locationMatches.length > 0 && highlightedPhrases.length > 0 ? 22 : 4)
+    ),
+    privacyDoxxingRisk: Math.min(
+      98,
+      (categoryScores.get("Doxxing") || 0) * 2 + 5
+    ),
+    identityDeceptionRisk: Math.min(
+      98,
+      (categoryScores.get("Impersonation") || 0) * 2 + 4
+    ),
+  };
+
+  const { tone, intent } = inferToneAndIntent(severityScore, categories, locationMatches);
+  const confidenceScore =
+    highlightedPhrases.length >= 2 ? 94 : highlightedPhrases.length === 1 ? 86 : 91;
+
   const reasoning =
     highlightedPhrases.length === 0
-      ? "Explainable lexical scan found zero coercive ultimatums, surveillance markers, identity cloning indicators, or doxxing threats. Context appears benign."
+      ? "Explainable lexical + contextual scan found zero coercive ultimatums, surveillance markers, identity cloning indicators, or doxxing threats. Context appears benign."
       : `Detected ${highlightedPhrases.length} high-signal indicator${
           highlightedPhrases.length > 1 ? "s" : ""
         } spanning ${categories.join(", ")}.${
           locationMatches.length > 0
-            ? ` Real-world physical reference detected (${locationMatches.join(", ")}), elevating cross-space risk.`
+            ? ` Real-world physical landmark detected (${locationMatches.join(", ")}), elevating cross-space commute risk.`
             : ""
         }${
           timeMatches.length > 0
@@ -263,8 +342,12 @@ export function deterministicAnalyzeMessage(
     message,
     sourcePlatform,
     severityScore,
+    confidenceScore,
+    detectedTone: tone,
+    intentSummary: intent,
     riskLevel,
     categories,
+    dimensionScores,
     highlightedPhrases,
     reasoning,
     recommendedActions: buildRecommendedActions(
@@ -274,6 +357,7 @@ export function deterministicAnalyzeMessage(
     ),
     extractedLocations: locationMatches,
     extractedTimeCues: timeMatches,
+    helplineGuidance: buildHelplineGuidance(severityScore, categories),
     analyzedBy: "heuristic-engine",
     sha256Hash,
     createdAt,
@@ -295,16 +379,33 @@ export async function analyzeMessageWithAI(
     const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
-      contents: `Analyze this ${sourcePlatform} message for women's digital & physical safety risks. Extract exact substrings from the message as highlightedPhrases, explain why each phrase is risky, score severity 0-100, classify categories from [Harassment, Stalking, Coercion, Impersonation, Doxxing, Safe], extract any physical location landmarks and time cues, and provide actionable next steps.\n\nMessage:\n"""${message}"""`,
+      contents: `You are NirbhayaNet DigitalShield, an expert trauma-informed women's digital & physical safety forensics AI.
+Analyze the following ${sourcePlatform} message (which may be in English, Hindi, or Hinglish).
+Return exact verbatim substrings from the message in highlightedPhrases, explain why each phrase is dangerous or manipulative, compute severityScore (0-100), confidenceScore (0-100), detectedTone, intentSummary, dimensionScores (0-100 for psychologicalPressure, physicalStalkingRisk, privacyDoxxingRisk, identityDeceptionRisk), categories from [Harassment, Stalking, Coercion, Impersonation, Doxxing, Safe], physical landmarks in extractedLocations, time cues in extractedTimeCues, and concise explainable reasoning.
+
+Message:
+"""${message}"""`,
       config: {
         responseMimeType: "application/json",
         responseJsonSchema: {
           type: Type.OBJECT,
           properties: {
             severityScore: { type: Type.INTEGER },
+            confidenceScore: { type: Type.INTEGER },
+            detectedTone: { type: Type.STRING },
+            intentSummary: { type: Type.STRING },
             categories: {
               type: Type.ARRAY,
               items: { type: Type.STRING },
+            },
+            dimensionScores: {
+              type: Type.OBJECT,
+              properties: {
+                psychologicalPressure: { type: Type.INTEGER },
+                physicalStalkingRisk: { type: Type.INTEGER },
+                privacyDoxxingRisk: { type: Type.INTEGER },
+                identityDeceptionRisk: { type: Type.INTEGER },
+              },
             },
             reasoning: { type: Type.STRING },
             highlightedPhrases: {
@@ -329,7 +430,11 @@ export async function analyzeMessageWithAI(
           },
           propertyOrdering: [
             "severityScore",
+            "confidenceScore",
+            "detectedTone",
+            "intentSummary",
             "categories",
+            "dimensionScores",
             "reasoning",
             "highlightedPhrases",
             "extractedLocations",
@@ -342,7 +447,11 @@ export async function analyzeMessageWithAI(
     if (!response.text) return baseline;
     const parsed = JSON.parse(response.text) as {
       severityScore?: number;
+      confidenceScore?: number;
+      detectedTone?: string;
+      intentSummary?: string;
       categories?: string[];
+      dimensionScores?: Partial<ThreatDimensionScores>;
       reasoning?: string;
       highlightedPhrases?: Array<{
         phrase?: string;
@@ -360,6 +469,11 @@ export async function analyzeMessageWithAI(
       typeof parsed.severityScore === "number"
         ? Math.max(0, Math.min(100, Math.round(parsed.severityScore)))
         : baseline.severityScore;
+
+    const confidenceScore =
+      typeof parsed.confidenceScore === "number"
+        ? Math.max(50, Math.min(99, Math.round(parsed.confidenceScore)))
+        : baseline.confidenceScore;
 
     const phrases: HighlightedPhrase[] = (parsed.highlightedPhrases || [])
       .filter((p) => p.phrase && message.toLowerCase().includes(p.phrase.toLowerCase()))
@@ -381,11 +495,34 @@ export async function analyzeMessageWithAI(
         ? parsed.extractedLocations
         : baseline.extractedLocations;
 
+    const dims: ThreatDimensionScores = {
+      psychologicalPressure:
+        typeof parsed.dimensionScores?.psychologicalPressure === "number"
+          ? Math.max(0, Math.min(100, Math.round(parsed.dimensionScores.psychologicalPressure)))
+          : baseline.dimensionScores.psychologicalPressure,
+      physicalStalkingRisk:
+        typeof parsed.dimensionScores?.physicalStalkingRisk === "number"
+          ? Math.max(0, Math.min(100, Math.round(parsed.dimensionScores.physicalStalkingRisk)))
+          : baseline.dimensionScores.physicalStalkingRisk,
+      privacyDoxxingRisk:
+        typeof parsed.dimensionScores?.privacyDoxxingRisk === "number"
+          ? Math.max(0, Math.min(100, Math.round(parsed.dimensionScores.privacyDoxxingRisk)))
+          : baseline.dimensionScores.privacyDoxxingRisk,
+      identityDeceptionRisk:
+        typeof parsed.dimensionScores?.identityDeceptionRisk === "number"
+          ? Math.max(0, Math.min(100, Math.round(parsed.dimensionScores.identityDeceptionRisk)))
+          : baseline.dimensionScores.identityDeceptionRisk,
+    };
+
     return {
       ...baseline,
       severityScore,
+      confidenceScore,
+      detectedTone: parsed.detectedTone || baseline.detectedTone,
+      intentSummary: parsed.intentSummary || baseline.intentSummary,
       riskLevel: scoreToRiskLevel(severityScore),
       categories: finalCategories,
+      dimensionScores: dims,
       highlightedPhrases: phrases.length > 0 ? phrases : baseline.highlightedPhrases,
       reasoning: parsed.reasoning || baseline.reasoning,
       extractedLocations: finalLocations,
@@ -398,6 +535,7 @@ export async function analyzeMessageWithAI(
         finalCategories,
         finalLocations
       ),
+      helplineGuidance: buildHelplineGuidance(severityScore, finalCategories),
       analyzedBy: "gemini",
     };
   } catch {

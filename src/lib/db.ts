@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import type {
+  CityId,
   EmergencyContact,
   EvidenceVaultItem,
   IncidentCategory,
@@ -36,9 +37,9 @@ declare global {
 
 function getStoragePath(): string {
   if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
-    return path.join("/tmp", "nirbhayanet-store.json");
+    return path.join("/tmp", "nirbhayanet-store-v2.json");
   }
-  return path.join(process.cwd(), "data", "nirbhayanet-store.json");
+  return path.join(process.cwd(), "data", "nirbhayanet-store-v2.json");
 }
 
 function hashSecretSync(secret: string): string {
@@ -57,7 +58,7 @@ export function verifyPasswordSync(password: string, stored: string): boolean {
 }
 
 function createSeededState(): StoreState {
-  const now = "2026-12-28T18:00:00.000Z";
+  const now = "2026-12-31T14:00:00.000Z";
 
   const users: StoredUser[] = [
     {
@@ -74,157 +75,356 @@ function createSeededState(): StoreState {
   ];
 
   const incidents: PhysicalIncident[] = [
+    // KANPUR
     {
-      id: "inc_01",
-      title: "Outage Along Sector 18 Pedestrian Underpass",
+      id: "inc_knp_01",
+      city: "kanpur",
+      title: "Unlit Stretch Near Rawatpur Railway Crossing",
       category: "Poor Lighting",
       severity: 8,
-      area: "Sector 18 Underpass",
-      x: 345,
-      y: 268,
+      area: "Rawatpur Crossing",
+      lat: 26.4832,
+      lng: 80.3015,
+      x: 320,
+      y: 250,
       description:
-        "Four consecutive sodium lamps non-functional after 19:30; narrow blind corner near west stair exit.",
+        "Streetlights along the railway approach remain dim after 19:30; narrow pedestrian sidewalk beside parked autos.",
       lightingLevel: "Dark",
       crowdDensity: "Low",
-      verifiedCount: 14,
-      reportedBy: "Community Mesh #412",
+      nearestSafeHaven: "Hallet Hospital 24x7 ER (550m)",
+      safetyTip: "Prefer Moti Jheel Metro / Swaroop Nagar avenue instead of Rawatpur level cut after dusk.",
+      verifiedCount: 16,
+      reportedBy: "Kanpur Student Mesh",
       isSimulated: true,
-      createdAt: "2026-12-28T18:15:00.000Z",
+      createdAt: "2026-12-31T13:15:00.000Z",
     },
     {
-      id: "inc_02",
-      title: "Persistent Following Near Rajiv Chowk Exit 4",
+      id: "inc_knp_02",
+      city: "kanpur",
+      title: "Evening Harassment Cluster Near Kakadeo Coaching Lane",
       category: "Harassment Report",
-      severity: 9,
-      area: "Rajiv Chowk Metro Hub",
-      x: 215,
-      y: 195,
+      severity: 8,
+      area: "Kakadeo Coaching Lane",
+      lat: 26.4765,
+      lng: 80.2945,
+      x: 280,
+      y: 290,
       description:
-        "Two commuters reported an individual tailing passengers exiting the unlit north feeder lane between 20:30 and 22:00.",
+        "Multiple student commuters flagged motorbike catcalling near the side feeder lane after 20:00 coaching dispersal.",
       lightingLevel: "Dim",
-      crowdDensity: "Low",
-      verifiedCount: 9,
-      reportedBy: "Verified Commuter",
+      crowdDensity: "Moderate",
+      nearestSafeHaven: "Moti Jheel Metro Pink Booth (1.7 km)",
+      safetyTip: "Wait inside illuminated main road coaching foyer until peer group or verified cab arrives.",
+      verifiedCount: 21,
+      reportedBy: "Kakadeo SafeWatch",
       isSimulated: true,
-      createdAt: "2026-12-28T19:40:00.000Z",
+      createdAt: "2026-12-31T13:40:00.000Z",
     },
     {
-      id: "inc_03",
-      title: "Unmonitored Industrial Shortcut Behind Tech Park",
+      id: "inc_knp_03",
+      city: "kanpur",
+      title: "Isolated Industrial Feeder Road at Fazalganj",
       category: "Isolated Stretch",
-      severity: 7,
-      area: "Indira Tech Park Gate 3",
-      x: 695,
-      y: 210,
+      severity: 9,
+      area: "Fazalganj Feeder",
+      lat: 26.4508,
+      lng: 80.3112,
+      x: 370,
+      y: 420,
       description:
-        "Gate 3 rear service alley drops below 3 pedestrians per 10 mins after 20:00; zero CCTV coverage.",
-      lightingLevel: "Dim",
+        "Warehouse shutters close by 19:45 leaving a 900m dark corridor with sparse footfall and minimal CCTV.",
+      lightingLevel: "Dark",
       crowdDensity: "Low",
-      verifiedCount: 11,
-      reportedBy: "Night Shift Safety Guild",
+      nearestSafeHaven: "Kanpur Central GRP Desk (4.1 km)",
+      safetyTip: "Avoid solo two-wheeler/walking transit after 20:00; stay on GT Road or Mall Road.",
+      verifiedCount: 12,
+      reportedBy: "Night Shift Commuter",
       isSimulated: true,
-      createdAt: "2026-12-28T17:20:00.000Z",
+      createdAt: "2026-12-31T12:20:00.000Z",
     },
     {
-      id: "inc_04",
-      title: "Loitering Cluster Near Central Bus Terminal East",
+      id: "inc_knp_04",
+      city: "kanpur",
+      title: "Loitering & Blind Corner at Jareeb Chowki Underpass",
       category: "Suspicious Loitering",
       severity: 7,
-      area: "Central Bus Terminal East",
-      x: 540,
-      y: 410,
+      area: "Jareeb Chowki Underpass",
+      lat: 26.459,
+      lng: 80.326,
+      x: 450,
+      y: 360,
       description:
-        "Unlicensed cab touts blocking sidewalk beside the east bay after 21:00; poor visibility around parked buses.",
+        "Unregulated auto stand blocks footpath visibility near the underpass exit during late evening hours.",
       lightingLevel: "Dim",
       crowdDensity: "Moderate",
-      verifiedCount: 7,
-      reportedBy: "Transit Patrol Note",
+      nearestSafeHaven: "Z Square Civil Lines Guarded Zone (2.8 km)",
+      safetyTip: "Route north via Swaroop Nagar Police Outpost for continuous street lighting.",
+      verifiedCount: 9,
+      reportedBy: "Civic Commuter Feed",
       isSimulated: true,
-      createdAt: "2026-12-28T20:05:00.000Z",
+      createdAt: "2026-12-31T11:45:00.000Z",
     },
     {
-      id: "inc_05",
-      title: "Broken Streetlight Strip at Vasant Footbridge",
-      category: "Poor Lighting",
-      severity: 6,
-      area: "Vasant Vihar Footbridge",
-      x: 780,
-      y: 445,
+      id: "inc_knp_05",
+      city: "kanpur",
+      title: "Unlit Service Exit Near Kalyanpur GT Road",
+      category: "Unsafe Transit Exit",
+      severity: 7,
+      area: "Kalyanpur Service Exit",
+      lat: 26.5015,
+      lng: 80.258,
+      x: 180,
+      y: 160,
       description:
-        "Overpass stairwell lights flickering; high glare from highway below obscures approaching silhouettes.",
+        "Construction barricades cast deep shadows along the north service lane outside the main metro pillars.",
+      lightingLevel: "Dim",
+      crowdDensity: "Low",
+      nearestSafeHaven: "IIT Kanpur Main Gate Security Hub (2.4 km)",
+      safetyTip: "Board cabs directly under lit Metro concourse gates rather than service lane.",
+      verifiedCount: 11,
+      reportedBy: "Campus Commuter Guild",
+      isSimulated: true,
+      createdAt: "2026-12-31T10:30:00.000Z",
+    },
+
+    // LUCKNOW
+    {
+      id: "inc_lko_01",
+      city: "lucknow",
+      title: "Dim Feeder Turnoff Near Hussainganj Crossing",
+      category: "Poor Lighting",
+      severity: 8,
+      area: "Hussainganj Feeder",
+      lat: 26.8398,
+      lng: 80.9315,
+      x: 340,
+      y: 320,
+      description:
+        "Side lane connecting Charbagh toward Haider Canal loses overhead lighting past 20:30.",
       lightingLevel: "Dark",
       crowdDensity: "Low",
-      verifiedCount: 6,
+      nearestSafeHaven: "Hazratganj Metro & Police Hub (1.8 km)",
+      safetyTip: "Remain on Vidhan Sabha Marg metro spine toward Hazratganj.",
+      verifiedCount: 14,
+      reportedBy: "Lucknow Metro Commuter",
+      isSimulated: true,
+      createdAt: "2026-12-31T13:10:00.000Z",
+    },
+    {
+      id: "inc_lko_02",
+      city: "lucknow",
+      title: "Polytechnic Flyover Underpass Dark Zone",
+      category: "Poor Lighting",
+      severity: 9,
+      area: "Polytechnic Flyover",
+      lat: 26.8712,
+      lng: 80.9965,
+      x: 780,
+      y: 210,
+      description:
+        "High-speed merge under the flyover with non-functional pedestrian lights and sparse police visibility.",
+      lightingLevel: "Dark",
+      crowdDensity: "Low",
+      nearestSafeHaven: "Bhootnath Metro Safe Corridor (1.1 km)",
+      safetyTip: "Use Bhootnath Metro crossing or 1090 Chauraha corridor after 20:00.",
+      verifiedCount: 19,
+      reportedBy: "Gomti Nagar Watch",
+      isSimulated: true,
+      createdAt: "2026-12-31T12:50:00.000Z",
+    },
+    {
+      id: "inc_lko_03",
+      city: "lucknow",
+      title: "Aminabad Inner Market Rear Alley Post-Closing",
+      category: "Isolated Stretch",
+      severity: 7,
+      area: "Aminabad Rear Alley",
+      lat: 26.8442,
+      lng: 80.9248,
+      x: 290,
+      y: 270,
+      description:
+        "Once retail stalls close around 21:00, inner lanes empty rapidly with multiple blind turns.",
+      lightingLevel: "Dim",
+      crowdDensity: "Low",
+      nearestSafeHaven: "Charbagh Metro Help Desk (1.6 km)",
+      safetyTip: "Exit via main Kaiserbagh / Vidhan Sabha boulevard before 21:00.",
+      verifiedCount: 8,
       reportedBy: "Local Resident",
       isSimulated: true,
-      createdAt: "2026-12-28T16:10:00.000Z",
+      createdAt: "2026-12-31T11:15:00.000Z",
     },
     {
-      id: "inc_06",
-      title: "Catcalling & Intimidation Outside North Hostel Lane",
-      category: "Harassment Report",
+      id: "inc_lko_04",
+      city: "lucknow",
+      title: "Loitering Cluster at Aishbagh Level Crossing",
+      category: "Suspicious Loitering",
       severity: 8,
-      area: "North Campus Hostel Road",
-      x: 425,
-      y: 120,
+      area: "Aishbagh Crossing",
+      lat: 26.8365,
+      lng: 80.9058,
+      x: 210,
+      y: 350,
       description:
-        "Repeated motorbike harassment reports near the construction hoarding opposite the east library gate.",
+        "Traffic wait times at the crossing create unmonitored crowd pockets along unlit approach roads.",
       lightingLevel: "Dim",
       crowdDensity: "Moderate",
-      verifiedCount: 18,
-      reportedBy: "Campus SafeWatch",
+      nearestSafeHaven: "Alambagh Security Post (2.5 km)",
+      safetyTip: "Avoid crossing stretch after dark; take Charbagh elevated corridor.",
+      verifiedCount: 13,
+      reportedBy: "Women SafeTravel LKO",
       isSimulated: true,
-      createdAt: "2026-12-28T20:45:00.000Z",
+      createdAt: "2026-12-31T10:20:00.000Z",
     },
     {
-      id: "inc_07",
-      title: "Unlit Feeder Turnoff at Lakshmi Market",
-      category: "Unsafe Transit Exit",
-      severity: 5,
-      area: "Lakshmi Market Lane",
-      x: 490,
-      y: 295,
+      id: "inc_lko_05",
+      city: "lucknow",
+      title: "Intimidation Reports on Munshipulia Outer Service Lane",
+      category: "Harassment Report",
+      severity: 7,
+      area: "Munshipulia Service Rd",
+      lat: 26.885,
+      lng: 80.9912,
+      x: 740,
+      y: 130,
       description:
-        "Shutters close by 20:30, leaving a 220m stretch with sparse lighting before the main avenue.",
+        "Two reports of persistent tailing on scooters near the unlit service stretch north of metro terminus.",
       lightingLevel: "Dim",
-      crowdDensity: "Moderate",
-      verifiedCount: 5,
-      reportedBy: "Community Mesh #108",
+      crowdDensity: "Low",
+      nearestSafeHaven: "Bhootnath Metro Station (1.2 km)",
+      safetyTip: "Stay on main Faizabad Road carriageway; dial 1090 for instant Pink Patrol check.",
+      verifiedCount: 10,
+      reportedBy: "Verified Commuter",
       isSimulated: true,
-      createdAt: "2026-12-27T21:15:00.000Z",
+      createdAt: "2026-12-31T09:40:00.000Z",
     },
+
+    // MUMBAI
     {
-      id: "inc_08",
-      title: "Isolated Canal Walk Adjacent to Ring Road",
-      category: "Isolated Stretch",
+      id: "inc_mum_01",
+      city: "mumbai",
+      title: "Sion-Dharavi Flyover Underpass Dark Zone",
+      category: "Poor Lighting",
       severity: 9,
-      area: "Connaught Outer Ring",
-      x: 265,
-      y: 445,
+      area: "Sion-Dharavi Underpass",
+      lat: 19.0432,
+      lng: 72.8615,
+      x: 490,
+      y: 330,
       description:
-        "Zero shopfronts or safe-haven hubs along the 600m canal walkway; avoid solo transit after dusk.",
+        "Poorly lit pedestrian walkway underneath the arterial ramp; low visibility during late evening hours.",
       lightingLevel: "Dark",
       crowdDensity: "Low",
-      verifiedCount: 22,
-      reportedBy: "Civic Audit Feed",
+      nearestSafeHaven: "Dadar TT Nirbhaya Squad Booth (3.4 km)",
+      safetyTip: "Use Bandra West Linking arterial or Main Western Express corridor.",
+      verifiedCount: 24,
+      reportedBy: "Mumbai Transit Mesh",
       isSimulated: true,
-      createdAt: "2026-12-28T15:00:00.000Z",
+      createdAt: "2026-12-31T13:30:00.000Z",
+    },
+    {
+      id: "inc_mum_02",
+      city: "mumbai",
+      title: "Andheri East MIDC Rear Service Lane Harassment",
+      category: "Harassment Report",
+      severity: 8,
+      area: "Andheri East MIDC Lane",
+      lat: 19.1145,
+      lng: 72.8712,
+      x: 640,
+      y: 160,
+      description:
+        "Office shift workers flagged repeated verbal harassment & tailing along rear industrial lane after 21:00.",
+      lightingLevel: "Dim",
+      crowdDensity: "Low",
+      nearestSafeHaven: "Andheri West Metro Safe Hub (2.6 km)",
+      safetyTip: "Use JVLR main arterial or take verified corporate shuttle from lit main gate.",
+      verifiedCount: 17,
+      reportedBy: "MIDC Shift Safety Group",
+      isSimulated: true,
+      createdAt: "2026-12-31T12:55:00.000Z",
+    },
+    {
+      id: "inc_mum_03",
+      city: "mumbai",
+      title: "Kurla West Foot-Overbridge Dim Transit Exit",
+      category: "Unsafe Transit Exit",
+      severity: 8,
+      area: "Kurla West FOB Exit",
+      lat: 19.0658,
+      lng: 72.8794,
+      x: 670,
+      y: 280,
+      description:
+        "Narrow east-west feeder exit with broken overhead bulbs and touts crowding the stairwell.",
+      lightingLevel: "Dim",
+      crowdDensity: "Moderate",
+      nearestSafeHaven: "Bandra West Safe Hub (4.7 km)",
+      safetyTip: "Use main ticket-hall concourse exit toward staffed police chowki.",
+      verifiedCount: 15,
+      reportedBy: "Harbour Line Commuter",
+      isSimulated: true,
+      createdAt: "2026-12-31T11:30:00.000Z",
+    },
+    {
+      id: "inc_mum_04",
+      city: "mumbai",
+      title: "Lower Parel Mill Compound Isolated Stretch",
+      category: "Isolated Stretch",
+      severity: 7,
+      area: "Lower Parel Compound",
+      lat: 18.9977,
+      lng: 72.8295,
+      x: 340,
+      y: 470,
+      description:
+        "Outer perimeter lane behind closed commercial blocks drops sharply in foot traffic after 21:30.",
+      lightingLevel: "Dim",
+      crowdDensity: "Low",
+      nearestSafeHaven: "Dadar TT GRP Desk (2.6 km)",
+      safetyTip: "Walk along Senapati Bapat Marg main road with 24x7 security gates.",
+      verifiedCount: 11,
+      reportedBy: "Tech District SafeWatch",
+      isSimulated: true,
+      createdAt: "2026-12-31T10:45:00.000Z",
+    },
+    {
+      id: "inc_mum_05",
+      city: "mumbai",
+      title: "Bandra East Skywalk Late-Night Loitering",
+      category: "Suspicious Loitering",
+      severity: 7,
+      area: "Bandra East Skywalk",
+      lat: 19.058,
+      lng: 72.8495,
+      x: 430,
+      y: 295,
+      description:
+        "Blind corners on the elevated skywalk ramps after 22:00; intermittent CCTV blind spots.",
+      lightingLevel: "Dim",
+      crowdDensity: "Low",
+      nearestSafeHaven: "Lilavati Hospital 24x7 Gate (2.3 km)",
+      safetyTip: "Take ground-level Bandra West Linking Rd shuttle or pre-alert trusted circle.",
+      verifiedCount: 14,
+      reportedBy: "Western Line Commuter",
+      isSimulated: true,
+      createdAt: "2026-12-31T09:50:00.000Z",
     },
   ];
 
   const vaultRaw: Array<Omit<EvidenceVaultItem, "sha256Hash" | "userId">> = [
     {
       id: "ev_01",
-      title: "Rajiv Chowk Commute Stalking Threat",
+      title: "Kakadeo / Moti Jheel Commute Stalking Threat",
       sourcePlatform: "Instagram DM",
       messageExcerpt:
-        "I saw you leave Rajiv Chowk Exit 4 at 8:45 pm again. Stop ignoring my DMs or I will wait right outside Sector 18 underpass tomorrow.",
-      severityScore: 91,
+        "I saw you leave Kakadeo Coaching Lane at 8:45 pm again. Stop ignoring my DMs or I will wait right outside Rawatpur Crossing tomorrow.",
+      severityScore: 92,
       categories: ["Stalking", "Coercion", "Harassment"],
       reasoning:
-        "Explicit real-world location tracking ('Rajiv Chowk Exit 4', 'Sector 18 underpass'), temporal surveillance ('8:45 pm'), and coercive ultimatum.",
+        "Explicit real-world location tracking ('Kakadeo Coaching Lane', 'Rawatpur Crossing'), temporal surveillance ('8:45 pm'), and coercive ultimatum.",
       status: "Verified",
-      createdAt: "2026-12-28T19:52:00.000Z",
+      createdAt: "2026-12-31T13:52:00.000Z",
     },
     {
       id: "ev_02",
@@ -232,25 +432,25 @@ function createSeededState(): StoreState {
       sourcePlatform: "Telegram",
       messageExcerpt:
         "Created @ananya.sharma_official with your photos and deepfake clips. Reply before 10 PM or I send this link to your office HR and family.",
-      severityScore: 88,
+      severityScore: 89,
       categories: ["Impersonation", "Coercion", "Doxxing"],
       reasoning:
         "Combines identity cloning threat, non-consensual synthetic media claim, strict deadline coercion, and workplace/family exposure threat.",
       status: "Escalated",
-      createdAt: "2026-12-27T21:10:00.000Z",
+      createdAt: "2026-12-30T21:10:00.000Z",
     },
     {
       id: "ev_03",
       title: "Hostel Gate Doxxing Warning",
       sourcePlatform: "WhatsApp",
       messageExcerpt:
-        "Pretty sure your flat number near North Campus Hostel Road is already circulating in the group chat. Better watch your back.",
-      severityScore: 82,
+        "Pretty sure your flat number near Hazratganj Crossing is already circulating in the group chat. Better watch your back.",
+      severityScore: 83,
       categories: ["Doxxing", "Harassment", "Stalking"],
       reasoning:
         "Signals unauthorized distribution of residential location and direct physical intimidation ('watch your back').",
       status: "Preserved",
-      createdAt: "2026-12-26T17:34:00.000Z",
+      createdAt: "2026-12-29T17:34:00.000Z",
     },
   ];
 
@@ -303,22 +503,22 @@ function createSeededState(): StoreState {
     {
       id: "scn_01",
       userId: DEMO_USER_ID,
-      messagePreview: "I saw you leave Rajiv Chowk Exit 4 at 8:45 pm again. Stop ignoring my DMs...",
-      severityScore: 91,
+      messagePreview: "I saw you leave Kakadeo Coaching Lane at 8:45 pm again. Stop ignoring...",
+      severityScore: 92,
       riskLevel: "Critical",
       categories: ["Stalking", "Coercion"],
       analyzedBy: "heuristic-engine",
-      createdAt: "2026-12-28T19:52:00.000Z",
+      createdAt: "2026-12-31T13:52:00.000Z",
     },
     {
       id: "scn_02",
       userId: DEMO_USER_ID,
       messagePreview: "Created @ananya.sharma_official with your photos and deepfake clips...",
-      severityScore: 88,
+      severityScore: 89,
       riskLevel: "High",
       categories: ["Impersonation", "Doxxing"],
       analyzedBy: "heuristic-engine",
-      createdAt: "2026-12-27T21:10:00.000Z",
+      createdAt: "2026-12-30T21:10:00.000Z",
     },
     {
       id: "scn_03",
@@ -328,7 +528,7 @@ function createSeededState(): StoreState {
       riskLevel: "Low",
       categories: ["Safe"],
       analyzedBy: "heuristic-engine",
-      createdAt: "2026-12-27T11:25:00.000Z",
+      createdAt: "2026-12-30T11:25:00.000Z",
     },
   ];
 
@@ -336,20 +536,20 @@ function createSeededState(): StoreState {
     {
       id: "rt_01",
       userId: DEMO_USER_ID,
-      origin: "Rajiv Chowk Metro Hub",
-      destination: "Indira Tech Park Gate 1",
-      safetyScore: 92,
-      durationMin: 24,
-      createdAt: "2026-12-28T18:00:00.000Z",
+      origin: "IIT Kanpur Main Gate",
+      destination: "Kanpur Central Junction",
+      safetyScore: 93,
+      durationMin: 33,
+      createdAt: "2026-12-31T12:00:00.000Z",
     },
     {
       id: "rt_02",
       userId: DEMO_USER_ID,
-      origin: "North Campus Hostel Road",
-      destination: "Vasant Medical Hub 24x7",
-      safetyScore: 89,
-      durationMin: 19,
-      createdAt: "2026-12-27T19:15:00.000Z",
+      origin: "Dadar TT Hub",
+      destination: "Andheri West Metro",
+      safetyScore: 91,
+      durationMin: 36,
+      createdAt: "2026-12-30T19:15:00.000Z",
     },
   ];
 
@@ -397,41 +597,52 @@ function persistStore(store: StoreState) {
     }
     fs.writeFileSync(filePath, JSON.stringify(store, null, 2), "utf8");
   } catch {
-    // In strictly read-only serverless environments, in-memory store continues working seamlessly
+    // Read-only fallback
   }
 }
 
-export function listIncidents(): PhysicalIncident[] {
+export function listIncidents(city?: CityId): PhysicalIncident[] {
   const store = getStore();
-  return [...store.incidents].sort(
+  const filtered = city ? store.incidents.filter((i) => i.city === city) : store.incidents;
+  return [...filtered].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 }
 
 export function createIncident(input: {
+  city: CityId;
   title: string;
   category: IncidentCategory;
   severity: number;
   area: string;
-  x: number;
-  y: number;
+  lat: number;
+  lng: number;
   description: string;
   lightingLevel: "Well-Lit" | "Dim" | "Dark";
   crowdDensity: "High" | "Moderate" | "Low";
+  nearestSafeHaven?: string;
+  safetyTip?: string;
   reportedBy?: string;
 }): PhysicalIncident {
   const store = getStore();
   const incident: PhysicalIncident = {
     id: `inc_${crypto.randomUUID().slice(0, 8)}`,
+    city: input.city,
     title: input.title,
     category: input.category,
     severity: Math.max(1, Math.min(10, Math.round(input.severity))),
     area: input.area,
-    x: input.x,
-    y: input.y,
+    lat: input.lat,
+    lng: input.lng,
+    x: 450,
+    y: 260,
     description: input.description,
     lightingLevel: input.lightingLevel,
     crowdDensity: input.crowdDensity,
+    nearestSafeHaven: input.nearestSafeHaven || "Nearest 24x7 Police / Metro Desk",
+    safetyTip:
+      input.safetyTip ||
+      "Reroute along well-lit primary avenue and notify pre-alert contacts.",
     verifiedCount: 1,
     reportedBy: input.reportedBy?.trim() || "Member Live Report",
     isSimulated: false,

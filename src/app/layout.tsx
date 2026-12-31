@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { SmoothScrollProvider } from "@/components/SmoothScrollProvider";
 import { Navbar } from "@/components/Navbar";
+import { Backdrop } from "@/components/Backdrop";
 import { Footer } from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "NIRBHAYANET — One Platform. Every Space. Safer Lives.",
+  title: "NIRBHAYANET — Safety That Sees It Coming.",
   description:
     "AI-powered women's safety ecosystem bridging physical safety intelligence, DigitalShield explainable threat analysis, and cross-domain predictive protection.",
 };
@@ -26,7 +27,8 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen flex flex-col bg-[#0B0406] text-[#FFFFB3] selection:bg-[#DCAB6B]/30">
+      <body className="min-h-screen flex flex-col text-[#FFFFB3] selection:bg-[#DCAB6B]/30">
+        <Backdrop />
         <SmoothScrollProvider>
           <Navbar />
           <main className="flex-1 pt-20">{children}</main>

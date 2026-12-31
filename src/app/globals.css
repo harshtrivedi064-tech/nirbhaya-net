@@ -1,13 +1,14 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 :root {
-  --bg-obsidian: #0b0406;
-  --bg-burgundy: #14060a;
-  --crimson: #6e0d25;
-  --cream: #ffffb3;
-  --gold: #dcab6b;
-  --bronze: #774e24;
-  --mahogany: #6a381f;
+  --bg-obsidian: #120509;
+  --bg-burgundy: #1e0910;
+  --crimson: #8f1434;
+  --cream: #ffffc8;
+  --gold: #f0c276;
+  --bronze: #996530;
+  --mahogany: #7d4124;
   --font-syne: "Syne", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-jakarta: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-jetbrains: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
@@ -27,27 +28,92 @@
 }
 
 html {
-  background-color: #0b0406;
-  color: #ffffb3;
+  background-color: #120509;
+  color: #ffffc8;
   scroll-behavior: auto;
 }
 
 body {
   min-height: 100vh;
   background:
-    radial-gradient(circle at 18% 12%, rgba(110, 13, 37, 0.34) 0%, transparent 42%),
-    radial-gradient(circle at 82% 24%, rgba(106, 56, 31, 0.25) 0%, transparent 45%),
-    radial-gradient(circle at 50% 85%, rgba(110, 13, 37, 0.22) 0%, transparent 50%),
-    linear-gradient(180deg, #0b0406 0%, #14060a 52%, #0b0406 100%);
-  color: #ffffb3;
+    radial-gradient(circle at 16% 12%, rgba(158, 22, 58, 0.45) 0%, transparent 45%),
+    radial-gradient(circle at 82% 20%, rgba(240, 194, 118, 0.16) 0%, transparent 42%),
+    radial-gradient(circle at 60% 60%, rgba(125, 65, 36, 0.25) 0%, transparent 50%),
+    radial-gradient(circle at 45% 90%, rgba(143, 20, 52, 0.32) 0%, transparent 52%),
+    linear-gradient(180deg, #120509 0%, #1d0810 52%, #110509 100%);
+  color: #ffffc8;
   font-family: var(--font-jakarta);
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
+/* Page backdrop */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 58% 72% at 72% 65%, rgba(158, 22, 58, 0.36) 0%, transparent 70%),
+    radial-gradient(ellipse 46% 52% at 12% 10%, rgba(143, 20, 52, 0.32) 0%, transparent 70%),
+    #120509;
+}
+
+.backdrop-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 226, 190, 0.14) 1px, transparent 1.5px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(ellipse 80% 80% at 60% 45%, #000 20%, transparent 100%);
+}
+
+.ember {
+  position: absolute;
+  border-radius: 999px;
+  background: #ffe0a8;
+  box-shadow: 0 0 12px 3px rgba(255, 196, 120, 0.55);
+  opacity: 0.3;
+  animation: ember 6s ease-in-out infinite;
+}
+
+@keyframes ember {
+  50% {
+    opacity: 0.9;
+    transform: translateY(-16px);
+  }
+}
+
+/* Hero circuit artwork */
+.circuit-shield svg {
+  filter: drop-shadow(0 0 10px rgba(255, 196, 128, 0.5));
+}
+
+.circuit-shield .node {
+  filter: drop-shadow(0 0 7px #ffc98a);
+}
+
+.trace-pulse {
+  stroke-dasharray: 6 100;
+  stroke-dashoffset: 6;
+  animation: trace 4.2s linear infinite;
+}
+
+@keyframes trace {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ember,
+  .trace-pulse {
+    animation: none;
+  }
+}
+
 ::selection {
-  background: rgba(220, 171, 107, 0.35);
-  color: #ffffb3;
+  background: rgba(240, 194, 118, 0.38);
+  color: #ffffd6;
 }
 
 .font-display {
@@ -58,58 +124,78 @@ body {
   font-family: var(--font-jetbrains);
 }
 
-/* Regal-Futuristic Glassmorphism */
+/* Brighter Regal-Futuristic Glassmorphism */
 .glass-regal {
   background: linear-gradient(
     145deg,
-    rgba(28, 10, 15, 0.84) 0%,
-    rgba(18, 6, 10, 0.92) 100%
+    rgba(44, 15, 24, 0.78) 0%,
+    rgba(24, 8, 13, 0.9) 100%
   );
-  border: 1px solid rgba(220, 171, 107, 0.25);
+  border: 1px solid rgba(240, 194, 118, 0.36);
   box-shadow:
-    0 20px 50px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 179, 0.08);
+    0 20px 50px rgba(0, 0, 0, 0.45),
+    0 0 28px rgba(143, 20, 52, 0.18),
+    inset 0 1px 0 rgba(255, 255, 200, 0.16);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
 
 .glass-mahogany {
   background: linear-gradient(
-    150deg,
-    rgba(106, 56, 31, 0.24) 0%,
-    rgba(20, 6, 10, 0.88) 100%
+    145deg,
+    rgba(125, 65, 36, 0.34) 0%,
+    rgba(36, 12, 20, 0.88) 100%
   );
-  border: 1px solid rgba(220, 171, 107, 0.28);
+  border: 1px solid rgba(240, 194, 118, 0.44);
   box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(220, 171, 107, 0.14);
+    0 18px 46px rgba(0, 0, 0, 0.46),
+    0 0 36px rgba(240, 194, 118, 0.1),
+    inset 0 1px 0 rgba(255, 255, 200, 0.2);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
 
 .btn-gold {
-  background: linear-gradient(135deg, #dcab6b 0%, #b57e3c 100%);
-  color: #0b0406;
-  border: 1px solid rgba(255, 255, 179, 0.45);
-  box-shadow: 0 8px 28px rgba(220, 171, 107, 0.26);
+  background: linear-gradient(135deg, #f5cb7f 0%, #dcab6b 60%, #c88b43 100%);
+  color: #120509;
+  border: 1px solid rgba(255, 255, 210, 0.65);
+  box-shadow: 0 8px 30px rgba(240, 194, 118, 0.36);
   transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
 .btn-gold:hover {
-  filter: brightness(1.06);
-  box-shadow: 0 12px 34px rgba(220, 171, 107, 0.38);
+  filter: brightness(1.08);
+  box-shadow: 0 12px 36px rgba(245, 203, 127, 0.5);
 }
 
 .btn-crimson-glass {
-  background: linear-gradient(135deg, rgba(110, 13, 37, 0.65) 0%, rgba(20, 6, 10, 0.9) 100%);
-  color: #ffffb3;
-  border: 1px solid rgba(220, 171, 107, 0.35);
-  box-shadow: 0 8px 24px rgba(110, 13, 37, 0.3);
+  background: linear-gradient(135deg, rgba(143, 20, 52, 0.72) 0%, rgba(44, 12, 22, 0.92) 100%);
+  color: #ffffc8;
+  border: 1px solid rgba(240, 194, 118, 0.45);
+  box-shadow: 0 8px 26px rgba(143, 20, 52, 0.38);
 }
 
 .btn-crimson-glass:hover {
-  border-color: rgba(255, 255, 179, 0.55);
-  background: linear-gradient(135deg, rgba(110, 13, 37, 0.85) 0%, rgba(30, 9, 15, 0.95) 100%);
+  border-color: rgba(255, 255, 200, 0.7);
+  background: linear-gradient(135deg, rgba(168, 25, 62, 0.88) 0%, rgba(56, 15, 28, 0.95) 100%);
+}
+
+/* Leaflet Dark/Bright Regal Popups */
+.leaflet-container {
+  background: #14060b;
+  font-family: var(--font-jakarta);
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #1b080f !important;
+  color: #ffffc8 !important;
+  border: 1px solid rgba(240, 194, 118, 0.45);
+  box-shadow: 0 14px 35px rgba(0, 0, 0, 0.65) !important;
+}
+
+.leaflet-popup-close-button {
+  color: #f0c276 !important;
 }
 
 /* Custom scrollbar */
@@ -119,19 +205,23 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0406;
+  background: #120509;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(119, 78, 36, 0.65);
+  background: rgba(153, 101, 48, 0.75);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(220, 171, 107, 0.85);
+  background: rgba(240, 194, 118, 0.95);
 }
 
 @media print {
+  .backdrop {
+    display: none;
+  }
+
   body {
     background: #ffffff !important;
     color: #111111 !important;

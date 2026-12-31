@@ -23,43 +23,46 @@ export interface CorrelationScenarioPreset {
 
 export const CORRELATION_SCENARIOS: CorrelationScenarioPreset[] = [
   {
-    id: "stalker-late-commute",
-    title: "Escalating Online Stalker + Late Commute",
-    subtitle: "Instagram DM mentioning Rajiv Chowk Exit 4 & Sector 18 overlaps with active dark-zone reports",
+    id: "kanpur-stalker-commute",
+    title: "Kanpur Stalker DM + Rawatpur / Kakadeo Alert",
+    subtitle:
+      "Instagram DM naming Kakadeo Coaching Lane & Rawatpur Crossing overlaps with unlit crossing & harassment cluster",
     digitalPlatform: "Instagram DM",
     digitalMessage:
-      "I saw you leave Rajiv Chowk Exit 4 at 8:45 pm again. Stop ignoring my DMs or I will wait right outside Sector 18 underpass tomorrow night.",
-    digitalSeverity: 91,
+      "I saw you leave Kakadeo Coaching Lane at 8:45 pm again. Stop ignoring my DMs or I will wait right outside Rawatpur Crossing tomorrow night.",
+    digitalSeverity: 92,
     digitalCategories: ["Stalking", "Coercion", "Harassment"],
-    keyCue: "Rajiv Chowk Exit 4 • Sector 18 underpass • 8:45 PM",
-    targetKeywords: ["Rajiv Chowk", "Sector 18"],
-    commuteWindow: "20:30 – 22:00 IST",
+    keyCue: "Kakadeo Coaching Lane • Rawatpur Crossing • 8:45 PM",
+    targetKeywords: ["Kakadeo", "Rawatpur", "Kanpur"],
+    commuteWindow: "20:15 – 21:45 IST",
   },
   {
-    id: "impersonation-campus-alert",
-    title: "Impersonation Blackmail + Campus Area Alert",
-    subtitle: "Telegram clone threat + doxxing overlaps with verified harassment cluster at North Campus Hostel Road",
-    digitalPlatform: "Telegram",
-    digitalMessage:
-      "Created @ananya_private with your photos. Your flat near North Campus Hostel Road is already in the group chat. Reply in 1 hour.",
-    digitalSeverity: 86,
-    digitalCategories: ["Impersonation", "Doxxing", "Coercion"],
-    keyCue: "North Campus Hostel Road • 1-Hour Deadline • Clone Handle",
-    targetKeywords: ["North Campus", "Lakshmi Market"],
-    commuteWindow: "19:30 – 21:30 IST",
-  },
-  {
-    id: "shift-change-techpark",
-    title: "Coercive Shift Threat + Tech Park Rear Alley",
-    subtitle: "WhatsApp intimidation targeting Gate 3 exit overlaps with isolated shortcut & bus terminal incidents",
+    id: "lucknow-doxxing-hazratganj",
+    title: "Lucknow Hinglish Doxxing + Hussainganj Alert",
+    subtitle:
+      "WhatsApp intimidation mentioning Hazratganj & Hussainganj overlaps with Lucknow dark-zone reports",
     digitalPlatform: "WhatsApp",
     digitalMessage:
-      "Leaving Indira Tech Park Gate 3 alone after 9 PM? Better answer my calls before you reach Central Bus Terminal.",
-    digitalSeverity: 81,
+      "Agar block kiya toh teri photos viral kar dunga aur ghar ke bahar Hazratganj Crossing pe milunga aaj raat.",
+    digitalSeverity: 87,
+    digitalCategories: ["Doxxing", "Coercion", "Stalking"],
+    keyCue: "Hazratganj / Hussainganj • Tonight • Viral Exposure Threat",
+    targetKeywords: ["Hussainganj", "Aminabad", "Polytechnic"],
+    commuteWindow: "20:00 – 22:00 IST",
+  },
+  {
+    id: "mumbai-shift-andheri",
+    title: "Mumbai Shift Coercion + MIDC / Bandra Skywalk",
+    subtitle:
+      "Telegram threat targeting Andheri East MIDC & Bandra exit overlaps with late-night Mumbai corridor alerts",
+    digitalPlatform: "Telegram",
+    digitalMessage:
+      "Leaving Andheri East MIDC Lane alone after 9 PM? Better answer before you reach Bandra East Skywalk.",
+    digitalSeverity: 85,
     digitalCategories: ["Coercion", "Stalking"],
-    keyCue: "Indira Tech Park Gate 3 • Central Bus Terminal • After 9 PM",
-    targetKeywords: ["Indira Tech Park", "Central Bus Terminal"],
-    commuteWindow: "21:00 – 22:30 IST",
+    keyCue: "Andheri East MIDC • Bandra East Skywalk • After 9 PM",
+    targetKeywords: ["Andheri East", "Bandra East", "Kurla"],
+    commuteWindow: "21:00 – 22:45 IST",
   },
 ];
 
@@ -102,6 +105,7 @@ export function runCrossDomainCorrelation(
     keywords.some(
       (kw) =>
         inc.area.toLowerCase().includes(kw.toLowerCase()) ||
+        inc.city.toLowerCase().includes(kw.toLowerCase()) ||
         inc.description.toLowerCase().includes(kw.toLowerCase()) ||
         inc.title.toLowerCase().includes(kw.toLowerCase())
     )
@@ -138,7 +142,7 @@ export function runCrossDomainCorrelation(
       label: "Extracted Geo-Time Cue",
       domain: "digital",
       sublabel: isCustom
-        ? (input.customLocations?.join(", ") || "Commute Landmark Cue")
+        ? input.customLocations?.join(", ") || "Commute Landmark Cue"
         : preset.keyCue,
       score: Math.min(95, digitalSeverity + 4),
       x: 130,
@@ -155,7 +159,7 @@ export function runCrossDomainCorrelation(
     },
     {
       id: "phys_1",
-      label: primaryPhys.area,
+      label: `${primaryPhys.area} (${primaryPhys.city.toUpperCase()})`,
       domain: "physical",
       sublabel: `${primaryPhys.category} • Sev ${primaryPhys.severity}/10`,
       score: primaryPhys.severity * 10,
@@ -164,7 +168,7 @@ export function runCrossDomainCorrelation(
     },
     {
       id: "phys_2",
-      label: secondaryPhys.area,
+      label: `${secondaryPhys.area} (${secondaryPhys.city.toUpperCase()})`,
       domain: "physical",
       sublabel: `${secondaryPhys.lightingLevel} Lighting • ${secondaryPhys.crowdDensity} Crowd`,
       score: secondaryPhys.severity * 10,
@@ -192,7 +196,7 @@ export function runCrossDomainCorrelation(
 
   const crossDomainInsight = `DigitalShield detected ${digitalCategories.join(
     " & "
-  )} signals (${digitalSeverity}/100) referencing commute landmarks that directly intersect ${
+  )} signals (${digitalSeverity}/100) referencing landmarks in ${primaryPhys.city.toUpperCase()} that directly intersect ${
     effectivePhysical.length
   } active physical safety reports around ${effectivePhysical
     .map((p) => p.area)
@@ -200,28 +204,26 @@ export function runCrossDomainCorrelation(
 
   const contextualRecommendations: CorrelationResult["contextualRecommendations"] = [
     {
-      title: `Switch Away from ${primaryPhys.area}`,
-      description: `Use NirbhayaNet Safer Route via staffed 24x7 checkpoints (Central Police Booth & Lakshmi 24x7 Plaza) instead of the flagged ${primaryPhys.lightingLevel.toLowerCase()} stretch.`,
+      title: `Bypass ${primaryPhys.area}`,
+      description: `${primaryPhys.safetyTip} Nearest Safe-Haven: ${primaryPhys.nearestSafeHaven}.`,
       domain: "Route",
       urgency: "Immediate",
     },
     {
       title: "Pre-Alert Trusted Safety Circle",
-      description: `Send automated departure & corridor check-in to Mother (Meera Sharma) & Colleague (Riya Nair) prior to ${preset.commuteWindow}.`,
+      description: `Send automated departure & live corridor check-in to Mother (Meera Sharma) & Colleague (Riya Nair) prior to ${preset.commuteWindow}.`,
       domain: "Circle",
       urgency: "Immediate",
     },
     {
       title: "Lock Cryptographic Evidence Snapshot",
-      description: `Preserve the ${digitalPlatform} message + SHA-256 hash in the Evidence Vault before restricting the sender account.`,
+      description: `Preserve the ${digitalPlatform} message + SHA-256 hash in Evidence Vault (ready for 1930 Cyber Crime / 1090 / 103 helpline).`,
       domain: "Evidence",
       urgency: "Immediate",
     },
     {
-      title: "Shift Transit Window / Escort Overlap",
-      description: `Depart 15 minutes earlier with peer transit overlap or wait inside ${
-        primaryPhys.area.includes("Campus") ? "Women's Help Booth" : "Main Lobby Security"
-      } until ride arrival.`,
+      title: "Shift Transit Window / Peer Overlap",
+      description: `Depart 15 minutes earlier with peer transit overlap or wait inside ${primaryPhys.nearestSafeHaven} until verified transport arrives.`,
       domain: "Timing",
       urgency: "Preventive",
     },
@@ -231,7 +233,7 @@ export function runCrossDomainCorrelation(
     {
       time: "18:15",
       domain: "Physical",
-      title: `${primaryPhys.area} Flagged`,
+      title: `${primaryPhys.area} Flagged (${primaryPhys.city.toUpperCase()})`,
       detail: `${primaryPhys.category}: ${primaryPhys.description}`,
       severity: primaryPhys.severity >= 8 ? "high" : "medium",
     },

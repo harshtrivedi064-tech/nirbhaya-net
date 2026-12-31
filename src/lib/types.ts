@@ -1,5 +1,7 @@
 export type RiskLevel = "Low" | "Moderate" | "Elevated" | "High" | "Critical";
 
+export type CityId = "kanpur" | "lucknow" | "mumbai";
+
 export type ThreatCategory =
   | "Harassment"
   | "Stalking"
@@ -27,15 +29,20 @@ export type IncidentCategory =
 
 export interface PhysicalIncident {
   id: string;
+  city: CityId;
   title: string;
   category: IncidentCategory;
   severity: number; // 1 to 10
   area: string;
-  x: number; // 0-1000 map canvas coordinate
-  y: number; // 0-620 map canvas coordinate
+  lat: number;
+  lng: number;
+  x: number; // legacy fallback canvas coordinate
+  y: number;
   description: string;
   lightingLevel: "Well-Lit" | "Dim" | "Dark";
   crowdDensity: "High" | "Moderate" | "Low";
+  nearestSafeHaven: string;
+  safetyTip: string;
   verifiedCount: number;
   reportedBy: string;
   isSimulated: boolean;
@@ -44,17 +51,25 @@ export interface PhysicalIncident {
 
 export interface SafetyCheckpoint {
   id: string;
+  city: CityId;
   name: string;
   type: "metro" | "police" | "hub24x7" | "hospital";
   area: string;
-  x: number;
-  y: number;
+  lat: number;
+  lng: number;
   status: string;
+  helpline?: string;
+}
+
+export interface RouteWaypoint {
+  lat: number;
+  lng: number;
+  name?: string;
 }
 
 export interface RouteVariant {
   label: string;
-  waypoints: Array<{ x: number; y: number; name?: string }>;
+  waypoints: RouteWaypoint[];
   distanceKm: number;
   durationMin: number;
   safetyScore: number;
@@ -63,10 +78,12 @@ export interface RouteVariant {
   checkpointCount: number;
   nearbyIncidents: number;
   riskAlerts: string[];
+  turnByTurn: string[];
   summary: string;
 }
 
 export interface RouteComparison {
+  city: CityId;
   origin: string;
   destination: string;
   scenarioId: string;
@@ -89,18 +106,30 @@ export interface RecommendedAction {
   actionType: "preserve" | "notify" | "block" | "reroute" | "escalate";
 }
 
+export interface ThreatDimensionScores {
+  psychologicalPressure: number;
+  physicalStalkingRisk: number;
+  privacyDoxxingRisk: number;
+  identityDeceptionRisk: number;
+}
+
 export interface DigitalAnalysisResult {
   id: string;
   message: string;
   sourcePlatform: string;
   severityScore: number;
+  confidenceScore: number;
+  detectedTone: string;
+  intentSummary: string;
   riskLevel: RiskLevel;
   categories: ThreatCategory[];
+  dimensionScores: ThreatDimensionScores;
   highlightedPhrases: HighlightedPhrase[];
   reasoning: string;
   recommendedActions: RecommendedAction[];
   extractedLocations: string[];
   extractedTimeCues: string[];
+  helplineGuidance: string;
   analyzedBy: "gemini" | "heuristic-engine";
   sha256Hash: string;
   createdAt: string;

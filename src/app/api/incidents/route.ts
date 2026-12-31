@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createIncident, listIncidents } from "@/lib/db";
-import { SAFETY_CHECKPOINTS } from "@/lib/safety-data";
-import type { IncidentCategory } from "@/lib/types";
+import { CITIES, SAFETY_CHECKPOINTS } from "@/lib/safety-data";
+import type { CityId, IncidentCategory } from "@/lib/types";
 
 const VALID_CATEGORIES: IncidentCategory[] = [
   "Poor Lighting",
@@ -11,14 +11,29 @@ const VALID_CATEGORIES: IncidentCategory[] = [
   "Unsafe Transit Exit",
 ];
 
-export async function GET() {
+function parseCity(val: string | null): CityId {
+  if (val === "lucknow" || val === "mumbai" || val === "kanpur") return val;
+  return "kanpur";
+}
+
+export async function GET(req: NextRequest) {
   try {
-    const incidents = listIncidents();
+    const { searchParams } = new URL(req.url);
+    const cityParam = searchParams.get("city");
+    const city = cityParam ? parseCity(cityParam) : undefined;
+
+    const incidents = listIncidents(city);
+    const checkpoints = city
+      ? SAFETY_CHECKPOINTS.filter((c) => c.city === city)
+      : SAFETY_CHECKPOINTS;
+
     return NextResponse.json({
+      city: city || "all",
+      cityInfo: city ? CITIES[city] : CITIES,
       incidents,
-      checkpoints: SAFETY_CHECKPOINTS,
+      checkpoints,
       simulatedNotice:
-        "Map combines simulated demonstration safety baselines with live reports submitted during this session.",
+        "Live OpenStreetMap / Carto street view with simulated safety baselines + live reports submitted during this session.",
     });
   } catch (err) {
     console.error("GET /api/incidents error:", err);
@@ -29,12 +44,14 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Record<string, unknown>;
+    const city = parseCity(body.city ? String(body.city) : "kanpur");
     const title = String(body.title || "").trim();
     const category = String(body.category || "Poor Lighting") as IncidentCategory;
     const severity = Number(body.severity ?? 7);
-    const area = String(body.area || "Sector 18 Underpass").trim();
-    const x = Number(body.x ?? 450);
-    const y = Number(body.y ?? 260);
+    const area = String(body.area || CITIES[city].name).trim();
+    const defaultCenter = CITIES[city].center;
+    const lat = Number(body.lat ?? defaultCenter[0]);
+    const lng = Number(body.lng ?? defaultCenter[1]);
     const description = String(body.description || "").trim();
     const lightingLevel = (
       ["Well-Lit", "Dim", "Dark"].includes(String(body.lightingLevel))
@@ -57,12 +74,13 @@ export async function POST(req: NextRequest) {
     const safeCategory = VALID_CATEGORIES.includes(category) ? category : "Poor Lighting";
 
     const incident = createIncident({
+      city,
       title,
       category: safeCategory,
       severity: Number.isFinite(severity) ? severity : 7,
       area,
-      x: Math.max(40, Math.min(960, x)),
-      y: Math.max(40, Math.min(580, y)),
+      lat: Number.isFinite(lat) ? lat : defaultCenter[0],
+      lng: Number.isFinite(lng) ? lng : defaultCenter[1],
       description,
       lightingLevel,
       crowdDensity,

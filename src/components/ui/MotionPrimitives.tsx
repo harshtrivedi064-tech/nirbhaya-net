@@ -32,12 +32,37 @@ export function TiltGlassCard({
       ref={cardRef}
       onMouseMove={handleMove}
       onMouseLeave={reset}
+      whileHover={{ y: -4 }}
       animate={{ rotateX: rotate.x, rotateY: rotate.y }}
       transition={SPRING_TACTILE}
       style={{ transformStyle: "preserve-3d" }}
       className={`${
         variant === "mahogany" ? "glass-mahogany" : "glass-regal"
-      } rounded-2xl transition-colors ${className}`}
+      } rounded-2xl transition-shadow hover:shadow-[0_24px_55px_rgba(240,194,118,0.18)] ${className}`}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export function FloatingMotion({
+  children,
+  className = "",
+  amplitude = 6,
+  duration = 4.5,
+  delay = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  amplitude?: number;
+  duration?: number;
+  delay?: number;
+}) {
+  return (
+    <motion.div
+      animate={{ y: [0, -amplitude, 0] }}
+      transition={{ duration, repeat: Infinity, ease: "easeInOut", delay }}
+      className={className}
     >
       {children}
     </motion.div>
@@ -108,7 +133,7 @@ export function AnimatedGauge({
   const filledArc = totalArc * (clamped / 100);
 
   const strokeColor =
-    tone === "crimson" ? "#E11D48" : tone === "safe" ? "#FFFFB3" : "#DCAB6B";
+    tone === "crimson" ? "#FF4D6D" : tone === "safe" ? "#FFFFC8" : "#F0C276";
 
   return (
     <div className="relative inline-flex flex-col items-center justify-center">
@@ -118,7 +143,7 @@ export function AnimatedGauge({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="rgba(119, 78, 36, 0.35)"
+          stroke="rgba(153, 101, 48, 0.4)"
           strokeWidth={strokeWidth}
           strokeDasharray={`${totalArc} ${circumference}`}
           strokeLinecap="round"
@@ -135,19 +160,19 @@ export function AnimatedGauge({
           animate={{ strokeDasharray: `${filledArc} ${circumference}` }}
           transition={{ duration: 0.95, ease: "easeOut" }}
           style={{
-            filter: `drop-shadow(0 0 10px ${strokeColor}66)`,
+            filter: `drop-shadow(0 0 12px ${strokeColor}88)`,
           }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center pt-2">
-        <span className="font-mono-tech text-3xl font-bold text-[#FFFFB3] leading-none">
+        <span className="font-mono-tech text-3xl font-bold text-[#FFFFC8] leading-none">
           {clamped}
         </span>
-        <span className="font-mono-tech text-[10px] uppercase tracking-widest text-[#DCAB6B] mt-1.5">
+        <span className="font-mono-tech text-[10px] uppercase tracking-widest text-[#F0C276] mt-1.5">
           {label}
         </span>
         {sublabel && (
-          <span className="text-[11px] text-[#FFFFB3]/65 mt-0.5">{sublabel}</span>
+          <span className="text-[11px] text-[#FFFFC8]/75 mt-0.5">{sublabel}</span>
         )}
       </div>
     </div>

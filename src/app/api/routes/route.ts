@@ -2,24 +2,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { getEffectiveUserId } from "@/lib/auth";
 import { listIncidents, saveUserRoute } from "@/lib/db";
 import { computeRouteComparison, ROUTE_PRESETS } from "@/lib/safety-data";
+import type { CityId } from "@/lib/types";
+
+function parseCity(val: string | null): CityId {
+  if (val === "lucknow" || val === "mumbai" || val === "kanpur") return val;
+  return "kanpur";
+}
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
+    const city = parseCity(searchParams.get("city"));
     const scenarioId = searchParams.get("scenarioId") || "";
     const origin = searchParams.get("origin") || "";
     const destination = searchParams.get("destination") || "";
 
-    const incidents = listIncidents();
+    const incidents = listIncidents(city);
     const comparison = computeRouteComparison(
-      scenarioId || origin || "rajiv-to-techpark",
+      city,
+      scenarioId || origin,
       destination || undefined,
       incidents
     );
 
     return NextResponse.json({
       comparison,
-      presets: ROUTE_PRESETS,
+      presets: ROUTE_PRESETS.filter((p) => p.city === city),
     });
   } catch (err) {
     console.error("GET /api/routes error:", err);
@@ -33,10 +41,10 @@ export async function POST(req: NextRequest) {
     const { userId } = await getEffectiveUserId();
     const saved = saveUserRoute({
       userId,
-      origin: String(body.origin || "Rajiv Chowk Metro Hub"),
-      destination: String(body.destination || "Indira Tech Park Gate 1"),
+      origin: String(body.origin || "IIT Kanpur Main Gate"),
+      destination: String(body.destination || "Kanpur Central Junction"),
       safetyScore: Number(body.safetyScore ?? 90),
-      durationMin: Number(body.durationMin ?? 22),
+      durationMin: Number(body.durationMin ?? 28),
     });
     return NextResponse.json({ savedRoute: saved }, { status: 201 });
   } catch (err) {

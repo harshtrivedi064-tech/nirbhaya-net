@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   MapPin,
@@ -17,22 +17,25 @@ import {
   Shield,
   Cross,
   Sparkles,
+  PhoneCall,
+  Layers,
 } from "lucide-react";
 import type {
+  CityId,
   IncidentCategory,
   PhysicalIncident,
   RouteComparison,
   SafetyCheckpoint,
 } from "@/lib/types";
-import { MAP_AREAS, ROUTE_PRESETS } from "@/lib/safety-data";
+import { CITIES, CITY_AREAS, ROUTE_PRESETS } from "@/lib/safety-data";
 import { AnimatedGauge, SPRING_TACTILE } from "@/components/ui/MotionPrimitives";
+import { LiveSafetyMap } from "@/components/LiveSafetyMap";
 
-function buildPathD(points: Array<{ x: number; y: number }>): string {
-  if (points.length === 0) return "";
-  return points.map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
-}
+const CITY_LIST: CityId[] = ["kanpur", "lucknow", "mumbai"];
 
 export default function PhysicalSafetyPage() {
+  const [city, setCity] = useState<CityId>("kanpur");
+  const [tileTheme, setTileTheme] = useState<"dark" | "bright">("dark");
   const [incidents, setIncidents] = useState<PhysicalIncident[]>([]);
   const [checkpoints, setCheckpoints] = useState<SafetyCheckpoint[]>([]);
   const [comparison, setComparison] = useState<RouteComparison | null>(null);
@@ -47,55 +50,95 @@ export default function PhysicalSafetyPage() {
   const [formTitle, setFormTitle] = useState("");
   const [formCategory, setFormCategory] = useState<IncidentCategory>("Poor Lighting");
   const [formSeverity, setFormSeverity] = useState(7);
-  const [formArea, setFormArea] = useState("Sector 18 Underpass");
-  const [formCoords, setFormCoords] = useState({ x: 380, y: 270 });
+  const [formArea, setFormArea] = useState(CITY_AREAS.kanpur[0].name);
+  const [formCoords, setFormCoords] = useState({
+    lat: CITY_AREAS.kanpur[0].lat,
+    lng: CITY_AREAS.kanpur[0].lng,
+  });
   const [formLighting, setFormLighting] = useState<"Well-Lit" | "Dim" | "Dark">("Dark");
   const [formCrowd, setFormCrowd] = useState<"High" | "Moderate" | "Low">("Low");
   const [formDesc, setFormDesc] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
 
-  const loadData = useCallback(async (scenarioId: string) => {
+  const loadCityData = useCallback(async (targetCity: CityId, scenarioId?: string) => {
+    setLoading(true);
     try {
+      const presetForCity =
+        ROUTE_PRESETS.find((p) => p.city === targetCity && p.id === scenarioId) ||
+        ROUTE_PRESETS.find((p) => p.city === targetCity) ||
+        ROUTE_PRESETS[0];
+
       const [incRes, routeRes] = await Promise.all([
-        fetch("/api/incidents"),
-        fetch(`/api/routes?scenarioId=${encodeURIComponent(scenarioId)}`),
+        fetch(`/api/incidents?city=${encodeURIComponent(targetCity)}`),
+        fetch(
+          `/api/routes?city=${encodeURIComponent(targetCity)}&scenarioId=${encodeURIComponent(
+            presetForCity.id
+          )}`
+        ),
       ]);
       const incJson = await incRes.json();
       const routeJson = await routeRes.json();
-      setIncidents(incJson.incidents || []);
+      const list = (incJson.incidents || []) as PhysicalIncident[];
+      setIncidents(list);
       setCheckpoints(incJson.checkpoints || []);
       setComparison(routeJson.comparison || null);
-      if (incJson.incidents?.length && !selectedIncident) {
-        setSelectedIncident(incJson.incidents[0]);
-      }
+      setSelectedScenario(presetForCity.id);
+      setSelectedIncident(list[0] || null);
     } finally {
       setLoading(false);
     }
-  }, [selectedIncident]);
+  }, []);
 
   useEffect(() => {
-    loadData(selectedScenario);
-  }, [selectedScenario, loadData]);
+    let active = true;
+    const init = async () => {
+      try {
+        const presetForCity = ROUTE_PRESETS[0];
+        const [incRes, routeRes] = await Promise.all([
+          fetch("/api/incidents?city=kanpur"),
+          fetch(`/api/routes?city=kanpur&scenarioId=${encodeURIComponent(presetForCity.id)}`),
+        ]);
+        if (!active) return;
+        const incJson = await incRes.json();
+        const routeJson = await routeRes.json();
+        const list = (incJson.incidents || []) as PhysicalIncident[];
+        setIncidents(list);
+        setCheckpoints(incJson.checkpoints || []);
+        setComparison(routeJson.comparison || null);
+        setSelectedScenario(presetForCity.id);
+        setSelectedIncident(list[0] || null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void init();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCitySwitch = async (nextCity: CityId) => {
+    setCity(nextCity);
+    const defaultArea = CITY_AREAS[nextCity][0];
+    setFormArea(defaultArea.name);
+    setFormCoords({ lat: defaultArea.lat, lng: defaultArea.lng });
+    setSubmitSuccess(null);
+    await loadCityData(nextCity);
+  };
 
   const handleScenarioChange = async (scenarioId: string) => {
     setSelectedScenario(scenarioId);
-    const res = await fetch(`/api/routes?scenarioId=${encodeURIComponent(scenarioId)}`);
+    const res = await fetch(
+      `/api/routes?city=${encodeURIComponent(city)}&scenarioId=${encodeURIComponent(scenarioId)}`
+    );
     const json = await res.json();
     setComparison(json.comparison || null);
   };
 
-  const handleMapClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.round(((e.clientX - rect.left) / rect.width) * 1000);
-    const y = Math.round(((e.clientY - rect.top) / rect.height) * 620);
-    setFormCoords({
-      x: Math.max(40, Math.min(960, x)),
-      y: Math.max(40, Math.min(580, y)),
-    });
-    if (!drawerOpen) {
-      setDrawerOpen(true);
-    }
+  const handleMapClick = (coords: { lat: number; lng: number }) => {
+    setFormCoords(coords);
+    if (!drawerOpen) setDrawerOpen(true);
   };
 
   const handleSubmitIncident = async (e: React.FormEvent) => {
@@ -108,12 +151,13 @@ export default function PhysicalSafetyPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          city,
           title: formTitle,
           category: formCategory,
           severity: formSeverity,
           area: formArea,
-          x: formCoords.x,
-          y: formCoords.y,
+          lat: formCoords.lat,
+          lng: formCoords.lng,
           lightingLevel: formLighting,
           crowdDensity: formCrowd,
           description: formDesc,
@@ -121,13 +165,13 @@ export default function PhysicalSafetyPage() {
       });
       const json = await res.json();
       if (res.ok && json.incident) {
-        setSelectedIncident(json.incident);
         setFormTitle("");
         setFormDesc("");
         setSubmitSuccess(
-          "Report added to live safety mesh & Intelligence Engine. Route scores recalculated."
+          `Pinned to ${CITIES[city].name} live map & recalculated corridor safety scores.`
         );
-        await loadData(selectedScenario);
+        await loadCityData(city, selectedScenario);
+        setSelectedIncident(json.incident);
       }
     } finally {
       setSubmitting(false);
@@ -152,25 +196,19 @@ export default function PhysicalSafetyPage() {
     }
   };
 
-  const fastestD = useMemo(
-    () => (comparison ? buildPathD(comparison.fastest.waypoints) : ""),
-    [comparison]
-  );
-  const saferD = useMemo(
-    () => (comparison ? buildPathD(comparison.safer.waypoints) : ""),
-    [comparison]
-  );
+  const cityInfo = CITIES[city];
+  const cityPresets = ROUTE_PRESETS.filter((p) => p.city === city);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      {/* Clearly Labeled Simulated Banner */}
-      <div className="rounded-2xl border border-[#DCAB6B]/35 bg-[#6E0D25]/25 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#FFFFB3]/90">
-          <Info className="w-4 h-4 text-[#DCAB6B] shrink-0" />
+      {/* Banner */}
+      <div className="rounded-2xl border border-[#F0C276]/45 bg-[#8F1434]/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#FFFFC8]/95">
+          <Info className="w-4 h-4 text-[#F0C276] shrink-0" />
           <span>
-            <strong className="text-[#DCAB6B]">Sample / Simulated Safety Data</strong> — Interactive
-            city safety corridor combines pre-seeded baselines with live reports you submit in
-            this session.
+            <strong className="text-[#F0C276]">Live Multi-City Safety Map</strong> — Interactive
+            street map for <strong>Kanpur</strong>, <strong>Lucknow</strong> &amp;{" "}
+            <strong>Mumbai</strong> combining simulated baselines with live session hazard pins.
           </span>
         </div>
         <button
@@ -179,23 +217,48 @@ export default function PhysicalSafetyPage() {
           className="btn-gold px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Report Safety Issue</span>
+          <span>Pin Safety Report</span>
         </button>
       </div>
 
-      {/* Header & Preset Commuter Scenarios */}
+      {/* City Switcher & Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div className="space-y-2">
-          <span className="font-mono-tech text-xs uppercase tracking-[0.22em] text-[#DCAB6B]">
-            Pillar 01 • Physical Safety Intelligence
+          <span className="font-mono-tech text-xs uppercase tracking-[0.22em] text-[#F0C276]">
+            Pillar 01 • Live City Safety Intelligence
           </span>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#FFFFB3]">
-            Safe-Haven Corridor &amp; Route Discovery
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#FFFFC8]">
+            {cityInfo.name} Safe-Haven &amp; Corridor Map
           </h1>
+          <p className="text-xs sm:text-sm text-[#FFFFC8]/80">{cityInfo.tagline}</p>
         </div>
 
+        {/* Kanpur / Lucknow / Mumbai Tabs */}
+        <div className="flex flex-wrap items-center gap-2">
+          {CITY_LIST.map((cid) => {
+            const active = city === cid;
+            return (
+              <button
+                key={cid}
+                type="button"
+                onClick={() => handleCitySwitch(cid)}
+                className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all border ${
+                  active
+                    ? "bg-gradient-to-r from-[#F5CB7F] to-[#FFFFC8] text-[#120509] border-[#FFFFC8] shadow-[0_0_24px_rgba(240,194,118,0.4)]"
+                    : "glass-regal text-[#FFFFC8]/85 hover:border-[#F0C276]"
+                }`}
+              >
+                {CITIES[cid].name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Route Presets & Helpline Strip */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 glass-regal rounded-2xl p-3.5">
         <div className="flex flex-wrap gap-2">
-          {ROUTE_PRESETS.map((preset) => {
+          {cityPresets.map((preset) => {
             const active = selectedScenario === preset.id;
             return (
               <button
@@ -204,8 +267,8 @@ export default function PhysicalSafetyPage() {
                 onClick={() => handleScenarioChange(preset.id)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all border ${
                   active
-                    ? "bg-gradient-to-r from-[#DCAB6B] to-[#FFFFB3] text-[#0B0406] border-[#FFFFB3]"
-                    : "glass-regal text-[#FFFFB3]/80 hover:border-[#DCAB6B]/60"
+                    ? "bg-[#8F1434] text-[#FFFFC8] border-[#F0C276]"
+                    : "bg-[#120509]/70 text-[#FFFFC8]/75 border-[#F0C276]/25 hover:border-[#F0C276]/60"
                 }`}
               >
                 {preset.label}
@@ -213,347 +276,160 @@ export default function PhysicalSafetyPage() {
             );
           })}
         </div>
+
+        <div className="inline-flex items-center gap-2 text-xs font-mono-tech text-[#F0C276]">
+          <PhoneCall className="w-3.5 h-3.5" />
+          <span>{cityInfo.emergencyDesk}</span>
+        </div>
       </div>
 
-      {/* Main Split: Interactive City Map + Route Comparison */}
+      {/* Main Split: Live Leaflet Map + Route & Location Details */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Interactive Vector Safety Map */}
         <div className="lg:col-span-8 glass-regal rounded-3xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs font-mono-tech text-[#DCAB6B]">
+            <div className="flex items-center gap-2 text-xs font-mono-tech text-[#F0C276]">
               <Navigation className="w-4 h-4" />
               <span>
                 {comparison
                   ? `${comparison.origin} → ${comparison.destination}`
-                  : "Loading corridor..."}
+                  : "Loading live corridor..."}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 bg-[#0B0406] p-1 rounded-xl border border-[#774E24]/45">
-              {(["both", "safer", "fastest"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setActiveLayer(mode)}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-mono-tech uppercase transition-colors ${
-                    activeLayer === mode
-                      ? "bg-[#6E0D25] text-[#FFFFB3] border border-[#DCAB6B]/50"
-                      : "text-[#FFFFB3]/60 hover:text-[#FFFFB3]"
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-          </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Map Tile Theme Toggle */}
+              <button
+                type="button"
+                onClick={() => setTileTheme((t) => (t === "dark" ? "bright" : "dark"))}
+                className="px-3 py-1.5 rounded-xl bg-[#120509] border border-[#F0C276]/40 text-[11px] font-mono-tech text-[#FFFFC8] inline-flex items-center gap-1.5"
+              >
+                <Layers className="w-3.5 h-3.5 text-[#F0C276]" />
+                <span>{tileTheme === "dark" ? "MAP: DARK" : "MAP: BRIGHT"}</span>
+              </button>
 
-          <div className="relative rounded-2xl overflow-hidden border border-[#774E24]/45 bg-[#090305]">
-            <svg
-              viewBox="0 0 1000 620"
-              onClick={handleMapClick}
-              className="w-full h-auto cursor-crosshair select-none block"
-            >
-              <defs>
-                <radialGradient id="heatCrimson" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#E11D48" stopOpacity="0.48" />
-                  <stop offset="65%" stopColor="#6E0D25" stopOpacity="0.22" />
-                  <stop offset="100%" stopColor="#6E0D25" stopOpacity="0" />
-                </radialGradient>
-                <radialGradient id="safeGlow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#FFFFB3" stopOpacity="0.35" />
-                  <stop offset="100%" stopColor="#DCAB6B" stopOpacity="0" />
-                </radialGradient>
-                <filter id="routeGlow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feGaussianBlur stdDeviation="4" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-
-              {/* Dark City District Grid */}
-              <rect width="1000" height="620" fill="#0B0406" />
-              {Array.from({ length: 12 }).map((_, i) => (
-                <line
-                  key={`vx-${i}`}
-                  x1={i * 90}
-                  y1={0}
-                  x2={i * 90}
-                  y2={620}
-                  stroke="#774E24"
-                  strokeOpacity="0.14"
-                  strokeWidth="1"
-                />
-              ))}
-              {Array.from({ length: 8 }).map((_, i) => (
-                <line
-                  key={`hy-${i}`}
-                  x1={0}
-                  y1={i * 85}
-                  x2={1000}
-                  y2={i * 85}
-                  stroke="#774E24"
-                  strokeOpacity="0.14"
-                  strokeWidth="1"
-                />
-              ))}
-
-              {/* Major City Arterials */}
-              <path
-                d="M 80 220 L 410 195 L 560 235 L 785 192 L 940 180"
-                fill="none"
-                stroke="#2A1219"
-                strokeWidth="16"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 180 220 L 345 268 L 490 295 L 695 210 L 820 375"
-                fill="none"
-                stroke="#240E14"
-                strokeWidth="12"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 265 445 L 540 410 L 780 445 L 820 375"
-                fill="none"
-                stroke="#240E14"
-                strokeWidth="12"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 425 120 L 410 195 L 430 345 L 490 520"
-                fill="none"
-                stroke="#2A1219"
-                strokeWidth="13"
-                strokeLinecap="round"
-              />
-
-              {/* District Labels */}
-              <text x="115" y="160" fill="#DCAB6B" fillOpacity="0.35" fontSize="13" fontFamily="monospace">
-                RAJIV CHOWK CORRIDOR
-              </text>
-              <text x="365" y="75" fill="#DCAB6B" fillOpacity="0.35" fontSize="13" fontFamily="monospace">
-                NORTH CAMPUS ZONE
-              </text>
-              <text x="680" y="135" fill="#DCAB6B" fillOpacity="0.35" fontSize="13" fontFamily="monospace">
-                INDIRA TECH PARK
-              </text>
-              <text x="515" y="485" fill="#DCAB6B" fillOpacity="0.35" fontSize="13" fontFamily="monospace">
-                TRANSIT &amp; RING SECTOR
-              </text>
-
-              {/* Incident Heat Halos */}
-              {incidents.map((inc) => (
-                <circle
-                  key={`heat-${inc.id}`}
-                  cx={inc.x}
-                  cy={inc.y}
-                  r={38 + inc.severity * 4}
-                  fill="url(#heatCrimson)"
-                />
-              ))}
-
-              {/* Fastest Route (dashed crimson/amber) */}
-              {comparison && (activeLayer === "both" || activeLayer === "fastest") && (
-                <motion.path
-                  key={`fast-${comparison.scenarioId}-${incidents.length}`}
-                  d={fastestD}
-                  fill="none"
-                  stroke="#E11D48"
-                  strokeWidth="4"
-                  strokeDasharray="10 8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0, opacity: 0.4 }}
-                  animate={{ pathLength: 1, opacity: 0.9 }}
-                  transition={{ duration: 1.1, ease: "easeOut" }}
-                />
-              )}
-
-              {/* NirbhayaNet Safer Route (glowing burnished gold) */}
-              {comparison && (activeLayer === "both" || activeLayer === "safer") && (
-                <motion.path
-                  key={`safe-${comparison.scenarioId}-${incidents.length}`}
-                  d={saferD}
-                  fill="none"
-                  stroke="#FFFFB3"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  filter="url(#routeGlow)"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 1.35, ease: "easeOut" }}
-                />
-              )}
-
-              {/* Safe-Haven Checkpoints */}
-              {checkpoints.map((chk) => (
-                <g key={chk.id}>
-                  <circle cx={chk.x} cy={chk.y} r="22" fill="url(#safeGlow)" />
-                  <circle
-                    cx={chk.x}
-                    cy={chk.y}
-                    r="8"
-                    fill="#0B0406"
-                    stroke="#FFFFB3"
-                    strokeWidth="2.5"
-                  />
-                  <circle cx={chk.x} cy={chk.y} r="3" fill="#DCAB6B" />
-                  <text
-                    x={chk.x + 12}
-                    y={chk.y - 10}
-                    fill="#FFFFB3"
-                    fillOpacity="0.88"
-                    fontSize="10"
-                    fontFamily="monospace"
+              <div className="flex items-center gap-1 bg-[#120509] p-1 rounded-xl border border-[#F0C276]/30">
+                {(["both", "safer", "fastest"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setActiveLayer(mode)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-mono-tech uppercase transition-colors ${
+                      activeLayer === mode
+                        ? "bg-[#8F1434] text-[#FFFFC8] border border-[#F0C276]/55"
+                        : "text-[#FFFFC8]/65 hover:text-[#FFFFC8]"
+                    }`}
                   >
-                    {chk.name.split(" ").slice(0, 3).join(" ")}
-                  </text>
-                </g>
-              ))}
-
-              {/* Pulsing Incident Pins */}
-              {incidents.map((inc) => {
-                const isSelected = selectedIncident?.id === inc.id;
-                const highRisk = inc.severity >= 8;
-                return (
-                  <g
-                    key={inc.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedIncident(inc);
-                    }}
-                    className="cursor-pointer"
-                  >
-                    <circle
-                      cx={inc.x}
-                      cy={inc.y}
-                      r={isSelected ? 18 : 13}
-                      fill={highRisk ? "#E11D48" : "#DCAB6B"}
-                      fillOpacity="0.25"
-                    >
-                      <animate
-                        attributeName="r"
-                        values="10;20;10"
-                        dur="2.4s"
-                        repeatCount="indefinite"
-                      />
-                    </circle>
-                    <circle
-                      cx={inc.x}
-                      cy={inc.y}
-                      r={isSelected ? 9 : 7}
-                      fill={highRisk ? "#E11D48" : "#DCAB6B"}
-                      stroke="#FFFFB3"
-                      strokeWidth={isSelected ? "2.5" : "1.5"}
-                    />
-                    <text
-                      x={inc.x}
-                      y={inc.y + 3}
-                      textAnchor="middle"
-                      fill="#0B0406"
-                      fontSize="8"
-                      fontWeight="bold"
-                      fontFamily="monospace"
-                    >
-                      {inc.severity}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Custom Pin Preview when Drawer Open */}
-              {drawerOpen && (
-                <g>
-                  <circle
-                    cx={formCoords.x}
-                    cy={formCoords.y}
-                    r="16"
-                    fill="none"
-                    stroke="#FFFFB3"
-                    strokeDasharray="4 3"
-                    strokeWidth="2"
-                  />
-                  <circle cx={formCoords.x} cy={formCoords.y} r="5" fill="#FFFFB3" />
-                </g>
-              )}
-            </svg>
-
-            {/* Legend Overlay */}
-            <div className="px-4 py-2.5 bg-[#0B0406]/90 border-t border-[#774E24]/35 flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono-tech">
-              <div className="flex flex-wrap items-center gap-4">
-                <span className="inline-flex items-center gap-1.5 text-[#FFFFB3]">
-                  <span className="w-5 h-1 rounded bg-[#FFFFB3] inline-block" />
-                  NirbhayaNet Safer Route
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-rose-300">
-                  <span className="w-5 h-1 border-t-2 border-dashed border-rose-500 inline-block" />
-                  Fastest (Higher Risk)
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-[#DCAB6B]">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#FFFFB3] border border-[#DCAB6B] inline-block" />
-                  24x7 Safe-Haven Hub
-                </span>
+                    {mode}
+                  </button>
+                ))}
               </div>
-              <span className="text-[#FFFFB3]/55">Click map anywhere to pin a report</span>
             </div>
           </div>
 
-          {/* Selected Incident Detail Bar */}
+          <LiveSafetyMap
+            city={city}
+            tileTheme={tileTheme}
+            incidents={incidents}
+            checkpoints={checkpoints}
+            comparison={comparison}
+            activeLayer={activeLayer}
+            selectedIncidentId={selectedIncident?.id || null}
+            draftCoords={drawerOpen ? formCoords : null}
+            onSelectIncident={(inc) => setSelectedIncident(inc)}
+            onMapClick={handleMapClick}
+          />
+
+          {/* Map Legend */}
+          <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono-tech px-1">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="inline-flex items-center gap-1.5 text-[#FFFFC8]">
+                <span className="w-5 h-1 rounded bg-[#FFFFC8] inline-block" />
+                NirbhayaNet Safer Route
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-rose-300">
+                <span className="w-5 h-1 border-t-2 border-dashed border-rose-400 inline-block" />
+                Fastest (Higher Risk)
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[#F0C276]">
+                <span className="w-3 h-3 rounded-full bg-[#14060B] border-2 border-[#FFFFC8] inline-block" />
+                24x7 Safe-Haven Hub
+              </span>
+            </div>
+            <span className="text-[#FFFFC8]/70">
+              Click any pin for details • Click map to drop new hazard pin
+            </span>
+          </div>
+
+          {/* Rich Selected Incident Details Card */}
           {selectedIncident && (
-            <div className="rounded-2xl border border-[#774E24]/45 bg-[#14060A]/85 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
+            <div className="rounded-2xl border border-[#F0C276]/45 bg-[#1B080F]/90 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-[#6E0D25] text-[#FFFFB3] font-mono-tech text-[10px]">
-                    SEV {selectedIncident.severity}/10
+                  <span className="px-2.5 py-0.5 rounded bg-[#8F1434] text-[#FFFFC8] font-mono-tech text-[11px] font-bold">
+                    SEVERITY {selectedIncident.severity}/10
                   </span>
-                  <span className="font-mono-tech text-xs text-[#DCAB6B]">
+                  <span className="font-mono-tech text-xs text-[#F0C276]">
                     {selectedIncident.category} • {selectedIncident.area}
                   </span>
-                  {!selectedIncident.isSimulated && (
-                    <span className="px-2 py-0.5 rounded bg-[#FFFFB3]/15 text-[#FFFFB3] font-mono-tech text-[10px] border border-[#FFFFB3]/40">
-                      LIVE SESSION REPORT
-                    </span>
-                  )}
+                  <span className="font-mono-tech text-[10px] text-[#FFFFC8]/65">
+                    ({selectedIncident.lat.toFixed(4)}, {selectedIncident.lng.toFixed(4)})
+                  </span>
                 </div>
-                <h3 className="font-display font-bold text-sm sm:text-base text-[#FFFFB3]">
-                  {selectedIncident.title}
-                </h3>
-                <p className="text-xs text-[#FFFFB3]/70">{selectedIncident.description}</p>
-              </div>
-              <div className="flex sm:flex-col gap-3 shrink-0 font-mono-tech text-[11px] text-[#FFFFB3]/75">
-                <span className="inline-flex items-center gap-1.5">
-                  <Sun className="w-3.5 h-3.5 text-[#DCAB6B]" />
-                  {selectedIncident.lightingLevel}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-[#DCAB6B]" />
-                  {selectedIncident.crowdDensity} Crowd
+                <span className="font-mono-tech text-[11px] text-[#FFFFC8]/75">
+                  {selectedIncident.verifiedCount} Community Verifications
                 </span>
               </div>
+
+              <h3 className="font-display font-bold text-base sm:text-lg text-[#FFFFC8]">
+                {selectedIncident.title}
+              </h3>
+              <p className="text-xs sm:text-sm text-[#FFFFC8]/85 leading-relaxed">
+                {selectedIncident.description}
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
+                <div className="p-2.5 rounded-xl bg-[#120509]/85 border border-[#F0C276]/25 flex items-center gap-2">
+                  <Sun className="w-4 h-4 text-[#F0C276] shrink-0" />
+                  <span>
+                    Lighting: <strong className="text-[#FFFFC8]">{selectedIncident.lightingLevel}</strong>
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#120509]/85 border border-[#F0C276]/25 flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#F0C276] shrink-0" />
+                  <span>
+                    Crowd: <strong className="text-[#FFFFC8]">{selectedIncident.crowdDensity}</strong>
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#120509]/85 border border-[#F0C276]/25 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#FFFFC8] shrink-0" />
+                  <span className="truncate">{selectedIncident.nearestSafeHaven}</span>
+                </div>
+              </div>
+
+              <p className="text-xs text-[#F0C276] bg-[#120509]/70 px-3 py-2 rounded-xl border border-[#F0C276]/30">
+                <strong>Preventive Guidance:</strong> {selectedIncident.safetyTip}
+              </p>
             </div>
           )}
         </div>
 
-        {/* Right Column: Route Comparison & Safe-Haven Breakdown */}
+        {/* Right Column: Route Comparison, Turn-by-Turn & City Checkpoints */}
         <div className="lg:col-span-4 space-y-5">
           {loading || !comparison ? (
-            <div className="glass-regal rounded-3xl p-8 text-center text-sm text-[#FFFFB3]/70">
-              Computing corridor safety scores...
+            <div className="glass-regal rounded-3xl p-8 text-center text-sm text-[#FFFFC8]/75">
+              Loading {cityInfo.name} corridors...
             </div>
           ) : (
             <>
               {/* Safer Route Card */}
               <div className="glass-mahogany rounded-3xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 font-mono-tech text-xs text-[#FFFFB3]">
-                    <ShieldCheck className="w-4 h-4 text-[#DCAB6B]" />
+                  <span className="inline-flex items-center gap-1.5 font-mono-tech text-xs text-[#FFFFC8]">
+                    <ShieldCheck className="w-4 h-4 text-[#F0C276]" />
                     RECOMMENDED CORRIDOR
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#FFFFB3] text-[#0B0406] font-mono-tech text-[11px] font-bold">
-                    +{comparison.safer.durationMin - comparison.fastest.durationMin} MIN SAFER
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#FFFFC8] text-[#120509] font-mono-tech text-[11px] font-bold">
+                    +{Math.max(2, comparison.safer.durationMin - comparison.fastest.durationMin)} MIN SAFER
                   </span>
                 </div>
 
@@ -566,35 +442,42 @@ export default function PhysicalSafetyPage() {
                   />
                   <div className="space-y-2 text-xs flex-1">
                     <div className="flex justify-between">
-                      <span className="text-[#FFFFB3]/65">Duration</span>
-                      <span className="font-mono-tech font-bold text-[#FFFFB3]">
+                      <span className="text-[#FFFFC8]/70">Duration</span>
+                      <span className="font-mono-tech font-bold text-[#FFFFC8]">
                         {comparison.safer.durationMin} min ({comparison.safer.distanceKm} km)
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#FFFFB3]/65">Lighting</span>
-                      <span className="font-mono-tech font-bold text-[#DCAB6B]">
+                      <span className="text-[#FFFFC8]/70">Lighting</span>
+                      <span className="font-mono-tech font-bold text-[#F0C276]">
                         {comparison.safer.lightingScore}% Lit
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#FFFFB3]/65">Crowd Presence</span>
-                      <span className="font-mono-tech font-bold text-[#FFFFB3]">
+                      <span className="text-[#FFFFC8]/70">Crowd Presence</span>
+                      <span className="font-mono-tech font-bold text-[#FFFFC8]">
                         {comparison.safer.crowdScore}% Active
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#FFFFB3]/65">Safe-Havens</span>
-                      <span className="font-mono-tech font-bold text-[#FFFFB3]">
-                        {comparison.safer.checkpointCount} Hubs Passed
+                      <span className="text-[#FFFFC8]/70">Safe-Havens</span>
+                      <span className="font-mono-tech font-bold text-[#FFFFC8]">
+                        {comparison.safer.checkpointCount} Hubs
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <p className="text-xs text-[#FFFFB3]/80 leading-relaxed">
-                  {comparison.safer.summary}
-                </p>
+                <div className="space-y-1.5">
+                  <p className="font-mono-tech text-[10px] uppercase tracking-wider text-[#F0C276]">
+                    Safer Corridor Steps
+                  </p>
+                  <ul className="space-y-1 text-xs text-[#FFFFC8]/85 list-disc pl-4">
+                    {comparison.safer.turnByTurn.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ul>
+                </div>
 
                 <button
                   type="button"
@@ -602,10 +485,10 @@ export default function PhysicalSafetyPage() {
                   className="w-full btn-gold py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2"
                 >
                   <BookmarkCheck className="w-4 h-4" />
-                  <span>Save Safer Corridor to Dashboard</span>
+                  <span>Save {cityInfo.name} Corridor</span>
                 </button>
                 {routeSavedNotice && (
-                  <p className="text-[11px] font-mono-tech text-[#FFFFB3] text-center">
+                  <p className="text-[11px] font-mono-tech text-[#FFFFC8] text-center">
                     {routeSavedNotice}
                   </p>
                 )}
@@ -616,7 +499,7 @@ export default function PhysicalSafetyPage() {
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 font-mono-tech text-xs text-rose-300">
                     <AlertTriangle className="w-4 h-4 text-rose-400" />
-                    FASTEST ROUTE (UNFILTERED)
+                    FASTEST ROUTE (RISKIER)
                   </span>
                   <span className="font-mono-tech text-xs font-bold text-rose-300">
                     SCORE {comparison.fastest.safetyScore}/100
@@ -624,50 +507,45 @@ export default function PhysicalSafetyPage() {
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-center font-mono-tech text-[11px]">
-                  <div className="p-2.5 rounded-xl bg-[#0B0406]/80 border border-[#774E24]/35">
-                    <p className="text-[#FFFFB3]/55 text-[10px]">ETA</p>
-                    <p className="text-[#FFFFB3] font-bold mt-0.5">
+                  <div className="p-2.5 rounded-xl bg-[#120509]/85 border border-[#F0C276]/25">
+                    <p className="text-[#FFFFC8]/60 text-[10px]">ETA</p>
+                    <p className="text-[#FFFFC8] font-bold mt-0.5">
                       {comparison.fastest.durationMin}m
                     </p>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-[#0B0406]/80 border border-[#774E24]/35">
-                    <p className="text-[#FFFFB3]/55 text-[10px]">LIGHTING</p>
+                  <div className="p-2.5 rounded-xl bg-[#120509]/85 border border-[#F0C276]/25">
+                    <p className="text-[#FFFFC8]/60 text-[10px]">LIGHTING</p>
                     <p className="text-rose-300 font-bold mt-0.5">
                       {comparison.fastest.lightingScore}%
                     </p>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-[#0B0406]/80 border border-[#774E24]/35">
-                    <p className="text-[#FFFFB3]/55 text-[10px]">INCIDENTS</p>
-                    <p className="text-rose-400 font-bold mt-0.5">
+                  <div className="p-2.5 rounded-xl bg-[#120509]/85 border border-[#F0C276]/25">
+                    <p className="text-[#FFFFC8]/60 text-[10px]">INCIDENTS</p>
+                    <p className="text-rose-300 font-bold mt-0.5">
                       {comparison.fastest.nearbyIncidents} Near
                     </p>
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <p className="font-mono-tech text-[10px] uppercase tracking-wider text-[#DCAB6B]">
-                    Turn-by-Turn Risk Alerts
-                  </p>
-                  <ul className="space-y-1.5">
-                    {comparison.fastest.riskAlerts.map((alert, idx) => (
-                      <li
-                        key={idx}
-                        className="text-xs text-[#FFFFB3]/75 flex items-start gap-2 bg-[#6E0D25]/20 px-3 py-2 rounded-lg border border-[#6E0D25]/45"
-                      >
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
-                        <span>{alert}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <ul className="space-y-1.5">
+                  {comparison.fastest.riskAlerts.map((alert, idx) => (
+                    <li
+                      key={idx}
+                      className="text-xs text-[#FFFFC8]/85 flex items-start gap-2 bg-[#8F1434]/30 px-3 py-2 rounded-lg border border-rose-400/35"
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5" />
+                      <span>{alert}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
-              {/* Nearby Safe Havens Mini List */}
+              {/* City Safe-Haven Checkpoints List */}
               <div className="glass-regal rounded-2xl p-4 space-y-2.5">
-                <p className="font-mono-tech text-[11px] uppercase tracking-wider text-[#DCAB6B]">
-                  Verified Safe-Haven Checkpoints ({checkpoints.length})
+                <p className="font-mono-tech text-[11px] uppercase tracking-wider text-[#F0C276]">
+                  {cityInfo.name} Safe-Haven Hubs ({checkpoints.length})
                 </p>
-                <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                   {checkpoints.map((chk) => {
                     const Icon =
                       chk.type === "metro"
@@ -680,15 +558,17 @@ export default function PhysicalSafetyPage() {
                     return (
                       <div
                         key={chk.id}
-                        className="flex items-center justify-between text-xs p-2 rounded-xl bg-[#0B0406]/70 border border-[#774E24]/30"
+                        className="p-2.5 rounded-xl bg-[#120509]/80 border border-[#F0C276]/25 space-y-0.5"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Icon className="w-3.5 h-3.5 text-[#DCAB6B] shrink-0" />
-                          <span className="truncate text-[#FFFFB3]/90">{chk.name}</span>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="inline-flex items-center gap-2 font-semibold text-[#FFFFC8]">
+                            <Icon className="w-3.5 h-3.5 text-[#F0C276] shrink-0" />
+                            <span>{chk.name}</span>
+                          </span>
                         </div>
-                        <span className="font-mono-tech text-[10px] text-[#FFFFB3]/55 shrink-0 ml-2">
-                          24x7
-                        </span>
+                        <p className="font-mono-tech text-[10px] text-[#FFFFC8]/65 pl-5">
+                          {chk.status} • {chk.helpline || "112"}
+                        </p>
                       </div>
                     );
                   })}
@@ -713,52 +593,52 @@ export default function PhysicalSafetyPage() {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={SPRING_TACTILE}
-              className="w-full max-w-md bg-[#110508] border-l border-[#DCAB6B]/35 h-full overflow-y-auto p-6 space-y-5"
+              className="w-full max-w-md bg-[#18070D] border-l border-[#F0C276]/45 h-full overflow-y-auto p-6 space-y-5"
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="font-mono-tech text-[10px] uppercase tracking-widest text-[#DCAB6B]">
-                    Community Intelligence
+                  <span className="font-mono-tech text-[10px] uppercase tracking-widest text-[#F0C276]">
+                    {cityInfo.name} Live Mesh
                   </span>
-                  <h2 className="font-display text-xl font-bold text-[#FFFFB3]">
+                  <h2 className="font-display text-xl font-bold text-[#FFFFC8]">
                     Report Physical Safety Hazard
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
-                  className="p-2 rounded-xl border border-[#774E24]/50 text-[#FFFFB3]/80 hover:text-[#FFFFB3]"
+                  className="p-2 rounded-xl border border-[#F0C276]/40 text-[#FFFFC8]/80 hover:text-[#FFFFC8]"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <form onSubmit={handleSubmitIncident} className="space-y-4">
-                <div className="rounded-xl bg-[#0B0406] border border-[#774E24]/45 p-3 flex items-center justify-between text-xs font-mono-tech">
-                  <span className="inline-flex items-center gap-1.5 text-[#DCAB6B]">
+                <div className="rounded-xl bg-[#120509] border border-[#F0C276]/35 p-3 flex items-center justify-between text-xs font-mono-tech">
+                  <span className="inline-flex items-center gap-1.5 text-[#F0C276]">
                     <MapPin className="w-3.5 h-3.5" />
-                    Selected Map Pin
+                    Pinned Lat / Lng
                   </span>
-                  <span className="text-[#FFFFB3]">
-                    X:{formCoords.x} Y:{formCoords.y}
+                  <span className="text-[#FFFFC8]">
+                    {formCoords.lat.toFixed(4)}, {formCoords.lng.toFixed(4)}
                   </span>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-mono-tech text-[#DCAB6B] mb-1.5">
-                    CORRIDOR / LANDMARK
+                  <label className="block text-xs font-mono-tech text-[#F0C276] mb-1.5">
+                    {cityInfo.name.toUpperCase()} CORRIDOR / LANDMARK
                   </label>
                   <select
                     value={formArea}
                     onChange={(e) => {
                       const areaName = e.target.value;
                       setFormArea(areaName);
-                      const found = MAP_AREAS.find((a) => a.name === areaName);
-                      if (found) setFormCoords({ x: found.x, y: found.y });
+                      const found = CITY_AREAS[city].find((a) => a.name === areaName);
+                      if (found) setFormCoords({ lat: found.lat, lng: found.lng });
                     }}
-                    className="w-full rounded-xl bg-[#0B0406] border border-[#774E24]/60 px-3 py-2.5 text-sm text-[#FFFFB3] focus:outline-none focus:border-[#DCAB6B]"
+                    className="w-full rounded-xl bg-[#120509] border border-[#F0C276]/45 px-3 py-2.5 text-sm text-[#FFFFC8] focus:outline-none focus:border-[#FFFFC8]"
                   >
-                    {MAP_AREAS.map((area) => (
+                    {CITY_AREAS[city].map((area) => (
                       <option key={area.name} value={area.name}>
                         {area.name}
                       </option>
@@ -767,28 +647,28 @@ export default function PhysicalSafetyPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-mono-tech text-[#DCAB6B] mb-1.5">
+                  <label className="block text-xs font-mono-tech text-[#F0C276] mb-1.5">
                     HAZARD TITLE
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g., Streetlights out near Metro Exit 2"
+                    placeholder={`e.g., Dark stretch near ${formArea}`}
                     value={formTitle}
                     onChange={(e) => setFormTitle(e.target.value)}
-                    className="w-full rounded-xl bg-[#0B0406] border border-[#774E24]/60 px-3 py-2.5 text-sm text-[#FFFFB3] placeholder:text-[#FFFFB3]/35 focus:outline-none focus:border-[#DCAB6B]"
+                    className="w-full rounded-xl bg-[#120509] border border-[#F0C276]/45 px-3 py-2.5 text-sm text-[#FFFFC8] placeholder:text-[#FFFFC8]/40 focus:outline-none focus:border-[#FFFFC8]"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-mono-tech text-[#DCAB6B] mb-1.5">
+                    <label className="block text-xs font-mono-tech text-[#F0C276] mb-1.5">
                       CATEGORY
                     </label>
                     <select
                       value={formCategory}
                       onChange={(e) => setFormCategory(e.target.value as IncidentCategory)}
-                      className="w-full rounded-xl bg-[#0B0406] border border-[#774E24]/60 px-3 py-2.5 text-xs text-[#FFFFB3]"
+                      className="w-full rounded-xl bg-[#120509] border border-[#F0C276]/45 px-3 py-2.5 text-xs text-[#FFFFC8]"
                     >
                       <option>Poor Lighting</option>
                       <option>Harassment Report</option>
@@ -798,7 +678,7 @@ export default function PhysicalSafetyPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-mono-tech text-[#DCAB6B] mb-1.5">
+                    <label className="block text-xs font-mono-tech text-[#F0C276] mb-1.5">
                       SEVERITY ({formSeverity}/10)
                     </label>
                     <input
@@ -807,14 +687,14 @@ export default function PhysicalSafetyPage() {
                       max={10}
                       value={formSeverity}
                       onChange={(e) => setFormSeverity(Number(e.target.value))}
-                      className="w-full accent-[#DCAB6B] mt-2"
+                      className="w-full accent-[#F0C276] mt-2"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-mono-tech text-[#DCAB6B] mb-1.5">
+                    <label className="block text-xs font-mono-tech text-[#F0C276] mb-1.5">
                       LIGHTING
                     </label>
                     <select
@@ -822,7 +702,7 @@ export default function PhysicalSafetyPage() {
                       onChange={(e) =>
                         setFormLighting(e.target.value as "Well-Lit" | "Dim" | "Dark")
                       }
-                      className="w-full rounded-xl bg-[#0B0406] border border-[#774E24]/60 px-3 py-2.5 text-xs text-[#FFFFB3]"
+                      className="w-full rounded-xl bg-[#120509] border border-[#F0C276]/45 px-3 py-2.5 text-xs text-[#FFFFC8]"
                     >
                       <option>Dark</option>
                       <option>Dim</option>
@@ -830,7 +710,7 @@ export default function PhysicalSafetyPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-mono-tech text-[#DCAB6B] mb-1.5">
+                    <label className="block text-xs font-mono-tech text-[#F0C276] mb-1.5">
                       CROWD DENSITY
                     </label>
                     <select
@@ -838,7 +718,7 @@ export default function PhysicalSafetyPage() {
                       onChange={(e) =>
                         setFormCrowd(e.target.value as "High" | "Moderate" | "Low")
                       }
-                      className="w-full rounded-xl bg-[#0B0406] border border-[#774E24]/60 px-3 py-2.5 text-xs text-[#FFFFB3]"
+                      className="w-full rounded-xl bg-[#120509] border border-[#F0C276]/45 px-3 py-2.5 text-xs text-[#FFFFC8]"
                     >
                       <option>Low</option>
                       <option>Moderate</option>
@@ -848,7 +728,7 @@ export default function PhysicalSafetyPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-mono-tech text-[#DCAB6B] mb-1.5">
+                  <label className="block text-xs font-mono-tech text-[#F0C276] mb-1.5">
                     CONTEXTUAL DESCRIPTION
                   </label>
                   <textarea
@@ -857,12 +737,12 @@ export default function PhysicalSafetyPage() {
                     placeholder="Describe visibility, time window, or unsafe behavior observed..."
                     value={formDesc}
                     onChange={(e) => setFormDesc(e.target.value)}
-                    className="w-full rounded-xl bg-[#0B0406] border border-[#774E24]/60 px-3 py-2.5 text-sm text-[#FFFFB3] placeholder:text-[#FFFFB3]/35 focus:outline-none focus:border-[#DCAB6B]"
+                    className="w-full rounded-xl bg-[#120509] border border-[#F0C276]/45 px-3 py-2.5 text-sm text-[#FFFFC8] placeholder:text-[#FFFFC8]/40 focus:outline-none focus:border-[#FFFFC8]"
                   />
                 </div>
 
                 {submitSuccess && (
-                  <div className="p-3 rounded-xl bg-[#DCAB6B]/15 border border-[#DCAB6B]/50 text-xs text-[#FFFFB3]">
+                  <div className="p-3 rounded-xl bg-[#F0C276]/20 border border-[#F0C276]/60 text-xs text-[#FFFFC8]">
                     {submitSuccess}
                   </div>
                 )}
@@ -872,7 +752,9 @@ export default function PhysicalSafetyPage() {
                   disabled={submitting}
                   className="w-full btn-gold py-3 rounded-xl text-sm font-bold disabled:opacity-60"
                 >
-                  {submitting ? "Updating Safety Mesh..." : "Submit Report & Recalculate Routes"}
+                  {submitting
+                    ? "Pinning to Live Map..."
+                    : `Pin to ${cityInfo.name} Map & Recalculate`}
                 </button>
               </form>
             </motion.div>

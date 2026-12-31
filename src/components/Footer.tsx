@@ -15,7 +15,7 @@ export function Footer() {
                 NIRBHAYANET
               </p>
               <p className="font-mono-tech text-[11px] text-[#DCAB6B]">
-                One Platform. Every Space. Safer Lives.
+                Safety That Sees It Coming.
               </p>
             </div>
           </div>

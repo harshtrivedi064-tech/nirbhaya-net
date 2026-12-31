@@ -409,15 +409,22 @@ export default function DigitalShieldPage() {
                   />
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-tech text-[10px] px-2.5 py-1 rounded-full bg-[#0B0406] border border-[#DCAB6B]/40 text-[#DCAB6B] uppercase">
+                      <span className="font-mono-tech text-[10px] px-2.5 py-1 rounded-full bg-[#120509] border border-[#F0C276]/55 text-[#F0C276] uppercase">
                         {analysis.analyzedBy === "gemini"
-                          ? "Gemini AI + Hash"
+                          ? "Gemini 2.5 AI + Hash"
                           : "Explainable NLP Engine"}
                       </span>
-                      <span className="font-mono-tech text-[10px] text-[#FFFFB3]/60">
+                      <span className="font-mono-tech text-[10px] px-2.5 py-1 rounded-full bg-[#8F1434]/60 border border-[#F0C276]/35 text-[#FFFFC8]">
+                        {analysis.confidenceScore}% CONFIDENCE
+                      </span>
+                      <span className="font-mono-tech text-[10px] text-[#FFFFC8]/75">
                         {analysis.sourcePlatform}
                       </span>
                     </div>
+
+                    <p className="text-xs text-[#F0C276] font-semibold">
+                      Tone: {analysis.detectedTone}
+                    </p>
 
                     <div className="flex flex-wrap gap-1.5">
                       {analysis.categories.map((cat) => (
@@ -507,10 +514,48 @@ export default function DigitalShieldPage() {
                   />
                 </div>
 
-                <p className="text-xs sm:text-sm text-[#FFFFB3]/80 leading-relaxed">
-                  <strong className="text-[#DCAB6B]">AI Reasoning: </strong>
-                  {analysis.reasoning}
+                <p className="text-xs sm:text-sm text-[#FFFFC8]/90 leading-relaxed">
+                  <strong className="text-[#F0C276]">Intent &amp; AI Reasoning: </strong>
+                  {analysis.intentSummary} {analysis.reasoning}
                 </p>
+
+                {/* Multi-Dimensional Risk Breakdown */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {[
+                    {
+                      label: "Psych Pressure",
+                      val: analysis.dimensionScores.psychologicalPressure,
+                    },
+                    {
+                      label: "Physical Stalking",
+                      val: analysis.dimensionScores.physicalStalkingRisk,
+                    },
+                    {
+                      label: "Privacy / Doxx",
+                      val: analysis.dimensionScores.privacyDoxxingRisk,
+                    },
+                    {
+                      label: "Identity Clone",
+                      val: analysis.dimensionScores.identityDeceptionRisk,
+                    },
+                  ].map((dim) => (
+                    <div
+                      key={dim.label}
+                      className="p-2.5 rounded-xl bg-[#120509]/90 border border-[#F0C276]/25 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between font-mono-tech text-[10px]">
+                        <span className="text-[#FFFFC8]/75">{dim.label}</span>
+                        <span className="text-[#F0C276] font-bold">{dim.val}%</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-[#2A0E17] overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#F0C276] to-[#FF4D6D]"
+                          style={{ width: `${dim.val}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
 
                 {analysis.highlightedPhrases.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -557,6 +602,12 @@ export default function DigitalShieldPage() {
                     </div>
                   ))}
                 </div>
+              </div>
+
+              {/* Helpline & Legal Guidance */}
+              <div className="p-3.5 rounded-2xl bg-[#120509]/90 border border-[#F0C276]/40 text-xs text-[#FFFFC8]/90 leading-relaxed">
+                <strong className="text-[#F0C276]">Helpline &amp; Escalation Guidance: </strong>
+                {analysis.helplineGuidance}
               </div>
             </>
           )}

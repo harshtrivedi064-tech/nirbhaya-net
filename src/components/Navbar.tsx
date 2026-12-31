@@ -60,7 +60,7 @@ export function Navbar() {
               NIRBHAYANET
             </span>
             <span className="font-mono-tech text-[10px] tracking-[0.2em] text-[#DCAB6B]/80 uppercase mt-1">
-              Preventive Safety Mesh
+              Safety Without Boundaries
             </span>
           </div>
         </Link>
