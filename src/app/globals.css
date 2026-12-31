@@ -180,10 +180,14 @@ body {
   background: linear-gradient(135deg, rgba(168, 25, 62, 0.88) 0%, rgba(56, 15, 28, 0.95) 100%);
 }
 
-/* Leaflet Dark/Bright Regal Popups */
+/* Leaflet Dark/Bright Regal Popups & Zero-Key Dark Map Filter */
 .leaflet-container {
   background: #14060b;
   font-family: var(--font-jakarta);
+}
+
+.leaflet-dark-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(190deg) brightness(90%) contrast(94%) sepia(24%);
 }
 
 .leaflet-popup-content-wrapper,

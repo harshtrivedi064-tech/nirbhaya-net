@@ -63,13 +63,10 @@ export function LiveSafetyMap({
         zoomControl: true,
       });
 
-      const tileUrl =
-        tileTheme === "bright"
-          ? "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-          : "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+      const tileUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
       const tl = L.tileLayer(tileUrl, {
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
+        attribution: "&copy; OpenStreetMap contributors",
         maxZoom: 19,
       }).addTo(mapInstance);
 
@@ -100,14 +97,14 @@ export function LiveSafetyMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Switch tile theme dynamically
+  // Switch dark/bright tile filter dynamically (uses zero-key OpenStreetMap tiles)
   useEffect(() => {
-    if (!mapRef.current || !tileLayerRef.current) return;
-    const tileUrl =
-      tileTheme === "bright"
-        ? "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-        : "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
-    tileLayerRef.current.setUrl(tileUrl);
+    if (!containerRef.current) return;
+    if (tileTheme === "dark") {
+      containerRef.current.classList.add("leaflet-dark-tiles");
+    } else {
+      containerRef.current.classList.remove("leaflet-dark-tiles");
+    }
   }, [tileTheme]);
 
   // Fly to city when city changes
@@ -259,7 +256,9 @@ export function LiveSafetyMap({
   return (
     <div
       ref={containerRef}
-      className="w-full h-[430px] sm:h-[490px] rounded-2xl overflow-hidden border border-[#F0C276]/40 z-0"
+      className={`w-full h-[430px] sm:h-[490px] rounded-2xl overflow-hidden border border-[#F0C276]/40 z-0 ${
+        tileTheme === "dark" ? "leaflet-dark-tiles" : ""
+      }`}
     />
   );
 }
