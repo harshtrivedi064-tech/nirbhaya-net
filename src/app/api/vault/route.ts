@@ -6,7 +6,7 @@ import type { ThreatCategory } from "@/lib/types";
 export async function GET() {
   try {
     const { userId } = await getEffectiveUserId();
-    const items = listVaultItems(userId);
+    const items = await listVaultItems(userId);
     return NextResponse.json({ items });
   } catch (err) {
     console.error("GET /api/vault error:", err);
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
       ? (body.categories.map(String) as ThreatCategory[])
       : (["Harassment"] as ThreatCategory[]);
 
-    const item = addVaultItem({
+    const item = await addVaultItem({
       userId,
       title,
       sourcePlatform: String(body.sourcePlatform || "Direct Message"),
@@ -61,7 +61,7 @@ export async function DELETE(req: NextRequest) {
     if (!id) {
       return NextResponse.json({ error: "Evidence ID is required." }, { status: 400 });
     }
-    const deleted = deleteVaultItem(id, userId);
+    const deleted = await deleteVaultItem(id, userId);
     return NextResponse.json({ deleted });
   } catch (err) {
     console.error("DELETE /api/vault error:", err);

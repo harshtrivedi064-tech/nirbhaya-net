@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     const origin = searchParams.get("origin") || "";
     const destination = searchParams.get("destination") || "";
 
-    const incidents = listIncidents(city);
+    const incidents = await listIncidents(city);
     const comparison = computeRouteComparison(
       city,
       scenarioId || origin,
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Record<string, unknown>;
     const { userId } = await getEffectiveUserId();
-    const saved = saveUserRoute({
+    const saved = await saveUserRoute({
       userId,
       origin: String(body.origin || "IIT Kanpur Main Gate"),
       destination: String(body.destination || "Kanpur Central Junction"),

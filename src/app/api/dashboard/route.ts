@@ -15,12 +15,15 @@ import {
 export async function GET() {
   try {
     const { userId, isAuthenticated, user } = await getEffectiveUserId();
-    const profile = user || getUserById(DEMO_USER_ID);
-    const contacts = listContacts(userId);
-    const vaultItems = listVaultItems(userId);
-    const recentScans = listRecentScans(userId);
-    const savedRoutes = listSavedRoutes(userId);
-    const incidents = listIncidents();
+    const [profile, contacts, vaultItems, recentScans, savedRoutes, incidents] =
+      await Promise.all([
+        user ? Promise.resolve(user) : getUserById(DEMO_USER_ID),
+        listContacts(userId),
+        listVaultItems(userId),
+        listRecentScans(userId),
+        listSavedRoutes(userId),
+        listIncidents(),
+      ]);
 
     const highestRecentThreat = recentScans.reduce(
       (max, s) => Math.max(max, s.severityScore),
@@ -78,7 +81,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const contact = upsertContact({
+    const contact = await upsertContact({
       id: body.id ? String(body.id) : undefined,
       userId,
       name,
@@ -103,7 +106,7 @@ export async function DELETE(req: NextRequest) {
     if (!id) {
       return NextResponse.json({ error: "contactId is required." }, { status: 400 });
     }
-    const deleted = deleteContact(id, userId);
+    const deleted = await deleteContact(id, userId);
     return NextResponse.json({ deleted });
   } catch (err) {
     console.error("DELETE /api/dashboard error:", err);

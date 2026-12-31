@@ -31,7 +31,7 @@ export function createSessionToken(user: UserProfile): string {
   return `${payloadB64}.${sig}`;
 }
 
-export function verifySessionToken(token: string): UserProfile | null {
+export async function verifySessionToken(token: string): Promise<UserProfile | null> {
   const [payloadB64, sig] = token.split(".");
   if (!payloadB64 || !sig) return null;
   const expectedSig = signPayload(payloadB64);
@@ -47,8 +47,8 @@ export function verifySessionToken(token: string): UserProfile | null {
     if (!parsed?.user?.id || typeof parsed.exp !== "number" || parsed.exp < Date.now()) {
       return null;
     }
-    // Prefer latest in-store user profile if warm, otherwise return signed user claims
-    return getUserById(parsed.user.id) || parsed.user;
+    const dbUser = await getUserById(parsed.user.id);
+    return dbUser || parsed.user;
   } catch {
     return null;
   }

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { Pool } from "pg";
 import type {
   CityId,
   EmergencyContact,
@@ -33,6 +34,17 @@ interface StoreState {
 
 declare global {
   var __nirbhayaStore: StoreState | undefined;
+  var __nirbhayaPgPool: Pool | undefined;
+  var __nirbhayaPgReadyPromise: Promise<boolean> | undefined;
+}
+
+function getConnectionString(): string | undefined {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.SUPABASE_DB_URL ||
+    undefined
+  );
 }
 
 function getStoragePath(): string {
@@ -75,7 +87,6 @@ function createSeededState(): StoreState {
   ];
 
   const incidents: PhysicalIncident[] = [
-    // KANPUR
     {
       id: "inc_knp_01",
       city: "kanpur",
@@ -186,8 +197,6 @@ function createSeededState(): StoreState {
       isSimulated: true,
       createdAt: "2026-12-31T10:30:00.000Z",
     },
-
-    // LUCKNOW
     {
       id: "inc_lko_01",
       city: "lucknow",
@@ -298,8 +307,6 @@ function createSeededState(): StoreState {
       isSimulated: true,
       createdAt: "2026-12-31T09:40:00.000Z",
     },
-
-    // MUMBAI
     {
       id: "inc_mum_01",
       city: "mumbai",
@@ -563,7 +570,7 @@ function createSeededState(): StoreState {
   };
 }
 
-function getStore(): StoreState {
+function getLocalStore(): StoreState {
   if (globalThis.__nirbhayaStore) {
     return globalThis.__nirbhayaStore;
   }
@@ -584,11 +591,11 @@ function getStore(): StoreState {
 
   const seeded = createSeededState();
   globalThis.__nirbhayaStore = seeded;
-  persistStore(seeded);
+  persistLocalStore(seeded);
   return seeded;
 }
 
-function persistStore(store: StoreState) {
+function persistLocalStore(store: StoreState) {
   try {
     const filePath = getStoragePath();
     const dir = path.dirname(filePath);
@@ -601,15 +608,306 @@ function persistStore(store: StoreState) {
   }
 }
 
-export function listIncidents(city?: CityId): PhysicalIncident[] {
-  const store = getStore();
+async function getPgPool(): Promise<Pool | null> {
+  const connStr = getConnectionString();
+  if (!connStr) return null;
+
+  if (!globalThis.__nirbhayaPgPool) {
+    globalThis.__nirbhayaPgPool = new Pool({
+      connectionString: connStr,
+      max: 5,
+      idleTimeoutMillis: 20000,
+      connectionTimeoutMillis: 8000,
+      ssl: { rejectUnauthorized: false },
+    });
+  }
+
+  const pool = globalThis.__nirbhayaPgPool;
+
+  if (!globalThis.__nirbhayaPgReadyPromise) {
+    globalThis.__nirbhayaPgReadyPromise = (async () => {
+      try {
+        await pool.query(`
+          CREATE TABLE IF NOT EXISTS nirbhaya_users (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'Protected Member',
+            two_factor_enabled BOOLEAN NOT NULL DEFAULT true,
+            trusted_pin_set BOOLEAN NOT NULL DEFAULT false,
+            trusted_pin_hash TEXT,
+            created_at TIMESTAMPTZ NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS nirbhaya_incidents (
+            id TEXT PRIMARY KEY,
+            city TEXT NOT NULL,
+            title TEXT NOT NULL,
+            category TEXT NOT NULL,
+            severity INTEGER NOT NULL,
+            area TEXT NOT NULL,
+            lat DOUBLE PRECISION NOT NULL,
+            lng DOUBLE PRECISION NOT NULL,
+            x DOUBLE PRECISION NOT NULL,
+            y DOUBLE PRECISION NOT NULL,
+            description TEXT NOT NULL,
+            lighting_level TEXT NOT NULL,
+            crowd_density TEXT NOT NULL,
+            nearest_safe_haven TEXT NOT NULL,
+            safety_tip TEXT NOT NULL,
+            verified_count INTEGER NOT NULL DEFAULT 1,
+            reported_by TEXT NOT NULL,
+            is_simulated BOOLEAN NOT NULL DEFAULT true,
+            created_at TIMESTAMPTZ NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS nirbhaya_evidence_vault (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            source_platform TEXT NOT NULL,
+            message_excerpt TEXT NOT NULL,
+            severity_score INTEGER NOT NULL,
+            categories_json TEXT NOT NULL,
+            sha256_hash TEXT NOT NULL,
+            reasoning TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'Preserved',
+            created_at TIMESTAMPTZ NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS nirbhaya_emergency_contacts (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            relationship TEXT NOT NULL,
+            phone TEXT NOT NULL,
+            email TEXT NOT NULL,
+            notify_mode TEXT NOT NULL DEFAULT 'both',
+            verified BOOLEAN NOT NULL DEFAULT true,
+            created_at TIMESTAMPTZ NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS nirbhaya_recent_scans (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            message_preview TEXT NOT NULL,
+            severity_score INTEGER NOT NULL,
+            risk_level TEXT NOT NULL,
+            categories_json TEXT NOT NULL,
+            analyzed_by TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS nirbhaya_saved_routes (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            origin TEXT NOT NULL,
+            destination TEXT NOT NULL,
+            safety_score INTEGER NOT NULL,
+            duration_min INTEGER NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL
+          );
+        `);
+
+        const seed = createSeededState();
+
+        const userCountRes = await pool.query("SELECT COUNT(*)::int AS c FROM nirbhaya_users");
+        if ((userCountRes.rows[0]?.c ?? 0) === 0) {
+          for (const u of seed.users) {
+            await pool.query(
+              `INSERT INTO nirbhaya_users (id, name, email, password_hash, role, two_factor_enabled, trusted_pin_set, trusted_pin_hash, created_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING`,
+              [
+                u.id,
+                u.name,
+                u.email,
+                u.passwordHash,
+                u.role,
+                u.twoFactorEnabled,
+                u.trustedPinSet,
+                u.trustedPinHash,
+                u.createdAt,
+              ]
+            );
+          }
+        }
+
+        const incCountRes = await pool.query("SELECT COUNT(*)::int AS c FROM nirbhaya_incidents");
+        if ((incCountRes.rows[0]?.c ?? 0) === 0) {
+          for (const inc of seed.incidents) {
+            await pool.query(
+              `INSERT INTO nirbhaya_incidents (id, city, title, category, severity, area, lat, lng, x, y, description, lighting_level, crowd_density, nearest_safe_haven, safety_tip, verified_count, reported_by, is_simulated, created_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) ON CONFLICT (id) DO NOTHING`,
+              [
+                inc.id,
+                inc.city,
+                inc.title,
+                inc.category,
+                inc.severity,
+                inc.area,
+                inc.lat,
+                inc.lng,
+                inc.x,
+                inc.y,
+                inc.description,
+                inc.lightingLevel,
+                inc.crowdDensity,
+                inc.nearestSafeHaven,
+                inc.safetyTip,
+                inc.verifiedCount,
+                inc.reportedBy,
+                inc.isSimulated,
+                inc.createdAt,
+              ]
+            );
+          }
+        }
+
+        const vaultCountRes = await pool.query(
+          "SELECT COUNT(*)::int AS c FROM nirbhaya_evidence_vault"
+        );
+        if ((vaultCountRes.rows[0]?.c ?? 0) === 0) {
+          for (const v of seed.vaultItems) {
+            await pool.query(
+              `INSERT INTO nirbhaya_evidence_vault (id, user_id, title, source_platform, message_excerpt, severity_score, categories_json, sha256_hash, reasoning, status, created_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING`,
+              [
+                v.id,
+                v.userId,
+                v.title,
+                v.sourcePlatform,
+                v.messageExcerpt,
+                v.severityScore,
+                JSON.stringify(v.categories),
+                v.sha256Hash,
+                v.reasoning,
+                v.status,
+                v.createdAt,
+              ]
+            );
+          }
+        }
+
+        const cntCountRes = await pool.query(
+          "SELECT COUNT(*)::int AS c FROM nirbhaya_emergency_contacts"
+        );
+        if ((cntCountRes.rows[0]?.c ?? 0) === 0) {
+          for (const c of seed.contacts) {
+            await pool.query(
+              `INSERT INTO nirbhaya_emergency_contacts (id, user_id, name, relationship, phone, email, notify_mode, verified, created_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING`,
+              [
+                c.id,
+                c.userId,
+                c.name,
+                c.relationship,
+                c.phone,
+                c.email,
+                c.notifyMode,
+                c.verified,
+                c.createdAt,
+              ]
+            );
+          }
+        }
+
+        const scnCountRes = await pool.query("SELECT COUNT(*)::int AS c FROM nirbhaya_recent_scans");
+        if ((scnCountRes.rows[0]?.c ?? 0) === 0) {
+          for (const s of seed.recentScans) {
+            await pool.query(
+              `INSERT INTO nirbhaya_recent_scans (id, user_id, message_preview, severity_score, risk_level, categories_json, analyzed_by, created_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
+              [
+                s.id,
+                s.userId,
+                s.messagePreview,
+                s.severityScore,
+                s.riskLevel,
+                JSON.stringify(s.categories),
+                s.analyzedBy,
+                s.createdAt,
+              ]
+            );
+          }
+        }
+
+        const rtCountRes = await pool.query("SELECT COUNT(*)::int AS c FROM nirbhaya_saved_routes");
+        if ((rtCountRes.rows[0]?.c ?? 0) === 0) {
+          for (const r of seed.savedRoutes) {
+            await pool.query(
+              `INSERT INTO nirbhaya_saved_routes (id, user_id, origin, destination, safety_score, duration_min, created_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
+              [r.id, r.userId, r.origin, r.destination, r.safetyScore, r.durationMin, r.createdAt]
+            );
+          }
+        }
+
+        return true;
+      } catch (err) {
+        console.error("Supabase Postgres initialization failed, using local fallback:", err);
+        return false;
+      }
+    })();
+  }
+
+  const ready = await globalThis.__nirbhayaPgReadyPromise;
+  if (!ready) {
+    globalThis.__nirbhayaPgReadyPromise = undefined;
+    return null;
+  }
+  return pool;
+}
+
+export async function getStorageBackendStatus(): Promise<"supabase-postgres" | "local-fallback"> {
+  const pool = await getPgPool();
+  return pool ? "supabase-postgres" : "local-fallback";
+}
+
+function mapIncidentRow(r: Record<string, unknown>): PhysicalIncident {
+  return {
+    id: String(r.id),
+    city: String(r.city) as CityId,
+    title: String(r.title),
+    category: String(r.category) as IncidentCategory,
+    severity: Number(r.severity),
+    area: String(r.area),
+    lat: Number(r.lat),
+    lng: Number(r.lng),
+    x: Number(r.x),
+    y: Number(r.y),
+    description: String(r.description),
+    lightingLevel: String(r.lighting_level) as PhysicalIncident["lightingLevel"],
+    crowdDensity: String(r.crowd_density) as PhysicalIncident["crowdDensity"],
+    nearestSafeHaven: String(r.nearest_safe_haven),
+    safetyTip: String(r.safety_tip),
+    verifiedCount: Number(r.verified_count),
+    reportedBy: String(r.reported_by),
+    isSimulated: Boolean(r.is_simulated),
+    createdAt: new Date(String(r.created_at)).toISOString(),
+  };
+}
+
+export async function listIncidents(city?: CityId): Promise<PhysicalIncident[]> {
+  const pool = await getPgPool();
+  if (pool) {
+    const res = city
+      ? await pool.query(
+          "SELECT * FROM nirbhaya_incidents WHERE city = $1 ORDER BY created_at DESC",
+          [city]
+        )
+      : await pool.query("SELECT * FROM nirbhaya_incidents ORDER BY created_at DESC");
+    return res.rows.map((r) => mapIncidentRow(r as Record<string, unknown>));
+  }
+
+  const store = getLocalStore();
   const filtered = city ? store.incidents.filter((i) => i.city === city) : store.incidents;
   return [...filtered].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 }
 
-export function createIncident(input: {
+export async function createIncident(input: {
   city: CityId;
   title: string;
   category: IncidentCategory;
@@ -623,8 +921,7 @@ export function createIncident(input: {
   nearestSafeHaven?: string;
   safetyTip?: string;
   reportedBy?: string;
-}): PhysicalIncident {
-  const store = getStore();
+}): Promise<PhysicalIncident> {
   const incident: PhysicalIncident = {
     id: `inc_${crypto.randomUUID().slice(0, 8)}`,
     city: input.city,
@@ -641,27 +938,78 @@ export function createIncident(input: {
     crowdDensity: input.crowdDensity,
     nearestSafeHaven: input.nearestSafeHaven || "Nearest 24x7 Police / Metro Desk",
     safetyTip:
-      input.safetyTip ||
-      "Reroute along well-lit primary avenue and notify pre-alert contacts.",
+      input.safetyTip || "Reroute along well-lit primary avenue and notify pre-alert contacts.",
     verifiedCount: 1,
     reportedBy: input.reportedBy?.trim() || "Member Live Report",
     isSimulated: false,
     createdAt: new Date().toISOString(),
   };
 
+  const pool = await getPgPool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO nirbhaya_incidents (id, city, title, category, severity, area, lat, lng, x, y, description, lighting_level, crowd_density, nearest_safe_haven, safety_tip, verified_count, reported_by, is_simulated, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+      [
+        incident.id,
+        incident.city,
+        incident.title,
+        incident.category,
+        incident.severity,
+        incident.area,
+        incident.lat,
+        incident.lng,
+        incident.x,
+        incident.y,
+        incident.description,
+        incident.lightingLevel,
+        incident.crowdDensity,
+        incident.nearestSafeHaven,
+        incident.safetyTip,
+        incident.verifiedCount,
+        incident.reportedBy,
+        incident.isSimulated,
+        incident.createdAt,
+      ]
+    );
+    return incident;
+  }
+
+  const store = getLocalStore();
   store.incidents.unshift(incident);
-  persistStore(store);
+  persistLocalStore(store);
   return incident;
 }
 
-export function listVaultItems(userId: string): EvidenceVaultItem[] {
-  const store = getStore();
+export async function listVaultItems(userId: string): Promise<EvidenceVaultItem[]> {
+  const pool = await getPgPool();
+  if (pool) {
+    const res = await pool.query(
+      "SELECT * FROM nirbhaya_evidence_vault WHERE user_id = $1 ORDER BY created_at DESC",
+      [userId]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      title: String(r.title),
+      sourcePlatform: String(r.source_platform),
+      messageExcerpt: String(r.message_excerpt),
+      severityScore: Number(r.severity_score),
+      categories: JSON.parse(String(r.categories_json)) as ThreatCategory[],
+      sha256Hash: String(r.sha256_hash),
+      reasoning: String(r.reasoning),
+      status: String(r.status) as EvidenceVaultItem["status"],
+      createdAt: new Date(String(r.created_at)).toISOString(),
+    }));
+  }
+
+  const store = getLocalStore();
   return store.vaultItems
     .filter((v) => v.userId === userId)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
-export function addVaultItem(input: {
+export async function addVaultItem(input: {
   userId: string;
   title: string;
   sourcePlatform: string;
@@ -671,8 +1019,7 @@ export function addVaultItem(input: {
   sha256Hash?: string;
   reasoning: string;
   status?: "Preserved" | "Escalated" | "Verified";
-}): EvidenceVaultItem {
-  const store = getStore();
+}): Promise<EvidenceVaultItem> {
   const createdAt = new Date().toISOString();
   const item: EvidenceVaultItem = {
     id: `ev_${crypto.randomUUID().slice(0, 8)}`,
@@ -693,30 +1040,81 @@ export function addVaultItem(input: {
     createdAt,
   };
 
+  const pool = await getPgPool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO nirbhaya_evidence_vault (id, user_id, title, source_platform, message_excerpt, severity_score, categories_json, sha256_hash, reasoning, status, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        item.id,
+        item.userId,
+        item.title,
+        item.sourcePlatform,
+        item.messageExcerpt,
+        item.severityScore,
+        JSON.stringify(item.categories),
+        item.sha256Hash,
+        item.reasoning,
+        item.status,
+        item.createdAt,
+      ]
+    );
+    return item;
+  }
+
+  const store = getLocalStore();
   store.vaultItems.unshift(item);
-  persistStore(store);
+  persistLocalStore(store);
   return item;
 }
 
-export function deleteVaultItem(id: string, userId: string): boolean {
-  const store = getStore();
+export async function deleteVaultItem(id: string, userId: string): Promise<boolean> {
+  const pool = await getPgPool();
+  if (pool) {
+    const res = await pool.query(
+      "DELETE FROM nirbhaya_evidence_vault WHERE id = $1 AND user_id = $2",
+      [id, userId]
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  const store = getLocalStore();
   const before = store.vaultItems.length;
   store.vaultItems = store.vaultItems.filter((v) => !(v.id === id && v.userId === userId));
   if (store.vaultItems.length !== before) {
-    persistStore(store);
+    persistLocalStore(store);
     return true;
   }
   return false;
 }
 
-export function listContacts(userId: string): EmergencyContact[] {
-  const store = getStore();
+export async function listContacts(userId: string): Promise<EmergencyContact[]> {
+  const pool = await getPgPool();
+  if (pool) {
+    const res = await pool.query(
+      "SELECT * FROM nirbhaya_emergency_contacts WHERE user_id = $1 ORDER BY created_at DESC",
+      [userId]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      name: String(r.name),
+      relationship: String(r.relationship),
+      phone: String(r.phone),
+      email: String(r.email),
+      notifyMode: String(r.notify_mode) as EmergencyContact["notifyMode"],
+      verified: Boolean(r.verified),
+      createdAt: new Date(String(r.created_at)).toISOString(),
+    }));
+  }
+
+  const store = getLocalStore();
   return store.contacts
     .filter((c) => c.userId === userId)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
-export function upsertContact(input: {
+export async function upsertContact(input: {
   id?: string;
   userId: string;
   name: string;
@@ -724,10 +1122,69 @@ export function upsertContact(input: {
   phone: string;
   email: string;
   notifyMode: "pre_alert" | "escalation_only" | "both";
-}): EmergencyContact {
-  const store = getStore();
+}): Promise<EmergencyContact> {
   const createdAt = new Date().toISOString();
+  const pool = await getPgPool();
 
+  if (pool) {
+    if (input.id) {
+      await pool.query(
+        `UPDATE nirbhaya_emergency_contacts
+         SET name = $1, relationship = $2, phone = $3, email = $4, notify_mode = $5
+         WHERE id = $6 AND user_id = $7`,
+        [
+          input.name,
+          input.relationship,
+          input.phone,
+          input.email,
+          input.notifyMode,
+          input.id,
+          input.userId,
+        ]
+      );
+      return {
+        id: input.id,
+        userId: input.userId,
+        name: input.name,
+        relationship: input.relationship,
+        phone: input.phone,
+        email: input.email,
+        notifyMode: input.notifyMode,
+        verified: true,
+        createdAt,
+      };
+    }
+
+    const id = `cnt_${crypto.randomUUID().slice(0, 8)}`;
+    await pool.query(
+      `INSERT INTO nirbhaya_emergency_contacts (id, user_id, name, relationship, phone, email, notify_mode, verified, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [
+        id,
+        input.userId,
+        input.name,
+        input.relationship,
+        input.phone,
+        input.email,
+        input.notifyMode,
+        true,
+        createdAt,
+      ]
+    );
+    return {
+      id,
+      userId: input.userId,
+      name: input.name,
+      relationship: input.relationship,
+      phone: input.phone,
+      email: input.email,
+      notifyMode: input.notifyMode,
+      verified: true,
+      createdAt,
+    };
+  }
+
+  const store = getLocalStore();
   if (input.id) {
     const idx = store.contacts.findIndex(
       (c) => c.id === input.id && c.userId === input.userId
@@ -741,7 +1198,7 @@ export function upsertContact(input: {
         email: input.email,
         notifyMode: input.notifyMode,
       };
-      persistStore(store);
+      persistLocalStore(store);
       return store.contacts[idx];
     }
   }
@@ -758,68 +1215,134 @@ export function upsertContact(input: {
     createdAt,
   };
   store.contacts.unshift(contact);
-  persistStore(store);
+  persistLocalStore(store);
   return contact;
 }
 
-export function deleteContact(id: string, userId: string): boolean {
-  const store = getStore();
+export async function deleteContact(id: string, userId: string): Promise<boolean> {
+  const pool = await getPgPool();
+  if (pool) {
+    const res = await pool.query(
+      "DELETE FROM nirbhaya_emergency_contacts WHERE id = $1 AND user_id = $2",
+      [id, userId]
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  const store = getLocalStore();
   const before = store.contacts.length;
   store.contacts = store.contacts.filter((c) => !(c.id === id && c.userId === userId));
   if (store.contacts.length !== before) {
-    persistStore(store);
+    persistLocalStore(store);
     return true;
   }
   return false;
 }
 
-export function recordRecentScan(input: {
+export async function recordRecentScan(input: {
   userId: string;
   messagePreview: string;
   severityScore: number;
   riskLevel: RiskLevel;
   categories: ThreatCategory[];
   analyzedBy: string;
-}) {
-  const store = getStore();
+}): Promise<void> {
+  const id = `scn_${crypto.randomUUID().slice(0, 8)}`;
+  const preview = input.messagePreview.slice(0, 140);
+  const createdAt = new Date().toISOString();
+
+  const pool = await getPgPool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO nirbhaya_recent_scans (id, user_id, message_preview, severity_score, risk_level, categories_json, analyzed_by, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        id,
+        input.userId,
+        preview,
+        input.severityScore,
+        input.riskLevel,
+        JSON.stringify(input.categories),
+        input.analyzedBy,
+        createdAt,
+      ]
+    );
+    return;
+  }
+
+  const store = getLocalStore();
   store.recentScans.unshift({
-    id: `scn_${crypto.randomUUID().slice(0, 8)}`,
+    id,
     userId: input.userId,
-    messagePreview: input.messagePreview.slice(0, 140),
+    messagePreview: preview,
     severityScore: input.severityScore,
     riskLevel: input.riskLevel,
     categories: input.categories,
     analyzedBy: input.analyzedBy,
-    createdAt: new Date().toISOString(),
+    createdAt,
   });
   store.recentScans = store.recentScans.slice(0, 30);
-  persistStore(store);
+  persistLocalStore(store);
 }
 
-export function listRecentScans(userId: string): RecentScanSummary[] {
-  const store = getStore();
+export async function listRecentScans(userId: string): Promise<RecentScanSummary[]> {
+  const pool = await getPgPool();
+  if (pool) {
+    const res = await pool.query(
+      "SELECT * FROM nirbhaya_recent_scans WHERE user_id = $1 ORDER BY created_at DESC LIMIT 8",
+      [userId]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      messagePreview: String(r.message_preview),
+      severityScore: Number(r.severity_score),
+      riskLevel: String(r.risk_level) as RiskLevel,
+      categories: JSON.parse(String(r.categories_json)) as ThreatCategory[],
+      analyzedBy: String(r.analyzed_by),
+      createdAt: new Date(String(r.created_at)).toISOString(),
+    }));
+  }
+
+  const store = getLocalStore();
   return store.recentScans
     .filter((s) => s.userId === userId)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 8);
 }
 
-export function listSavedRoutes(userId: string): SavedRouteSummary[] {
-  const store = getStore();
+export async function listSavedRoutes(userId: string): Promise<SavedRouteSummary[]> {
+  const pool = await getPgPool();
+  if (pool) {
+    const res = await pool.query(
+      "SELECT * FROM nirbhaya_saved_routes WHERE user_id = $1 ORDER BY created_at DESC LIMIT 6",
+      [userId]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      origin: String(r.origin),
+      destination: String(r.destination),
+      safetyScore: Number(r.safety_score),
+      durationMin: Number(r.duration_min),
+      createdAt: new Date(String(r.created_at)).toISOString(),
+    }));
+  }
+
+  const store = getLocalStore();
   return store.savedRoutes
     .filter((r) => r.userId === userId)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 6);
 }
 
-export function saveUserRoute(input: {
+export async function saveUserRoute(input: {
   userId: string;
   origin: string;
   destination: string;
   safetyScore: number;
   durationMin: number;
-}): SavedRouteSummary {
-  const store = getStore();
+}): Promise<SavedRouteSummary> {
   const route: SavedRouteSummary = {
     id: `rt_${crypto.randomUUID().slice(0, 8)}`,
     userId: input.userId,
@@ -829,8 +1352,28 @@ export function saveUserRoute(input: {
     durationMin: input.durationMin,
     createdAt: new Date().toISOString(),
   };
+
+  const pool = await getPgPool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO nirbhaya_saved_routes (id, user_id, origin, destination, safety_score, duration_min, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [
+        route.id,
+        route.userId,
+        route.origin,
+        route.destination,
+        route.safetyScore,
+        route.durationMin,
+        route.createdAt,
+      ]
+    );
+    return route;
+  }
+
+  const store = getLocalStore();
   store.savedRoutes.unshift(route);
-  persistStore(store);
+  persistLocalStore(store);
   return route;
 }
 
@@ -846,27 +1389,55 @@ function toPublicUser(u: StoredUser): UserProfile {
   };
 }
 
-export function getUserById(userId: string): UserProfile | null {
-  const store = getStore();
+function mapPgUserRow(r: Record<string, unknown>): UserProfile {
+  return {
+    id: String(r.id),
+    name: String(r.name),
+    email: String(r.email),
+    role: String(r.role),
+    twoFactorEnabled: Boolean(r.two_factor_enabled),
+    trustedPinSet: Boolean(r.trusted_pin_set),
+    createdAt: new Date(String(r.created_at)).toISOString(),
+  };
+}
+
+export async function getUserById(userId: string): Promise<UserProfile | null> {
+  const pool = await getPgPool();
+  if (pool) {
+    const res = await pool.query("SELECT * FROM nirbhaya_users WHERE id = $1 LIMIT 1", [userId]);
+    if (res.rows.length === 0) return null;
+    return mapPgUserRow(res.rows[0] as Record<string, unknown>);
+  }
+
+  const store = getLocalStore();
   const found = store.users.find((u) => u.id === userId);
   return found ? toPublicUser(found) : null;
 }
 
-export function findUserByEmail(email: string): UserProfile | null {
-  const store = getStore();
+export async function findUserByEmail(email: string): Promise<UserProfile | null> {
   const norm = email.trim().toLowerCase();
+  const pool = await getPgPool();
+  if (pool) {
+    const res = await pool.query(
+      "SELECT * FROM nirbhaya_users WHERE LOWER(email) = LOWER($1) LIMIT 1",
+      [norm]
+    );
+    if (res.rows.length === 0) return null;
+    return mapPgUserRow(res.rows[0] as Record<string, unknown>);
+  }
+
+  const store = getLocalStore();
   const found = store.users.find((u) => u.email.toLowerCase() === norm);
   return found ? toPublicUser(found) : null;
 }
 
-export function createUserAccount(input: {
+export async function createUserAccount(input: {
   name: string;
   email: string;
   password: string;
   twoFactorEnabled?: boolean;
   trustedPin?: string;
-}): UserProfile {
-  const store = getStore();
+}): Promise<UserProfile> {
   const createdAt = new Date().toISOString();
   const newUser: StoredUser = {
     id: `usr_${crypto.randomUUID().slice(0, 8)}`,
@@ -879,26 +1450,81 @@ export function createUserAccount(input: {
     trustedPinHash: input.trustedPin ? hashSecretSync(input.trustedPin) : null,
     createdAt,
   };
+
+  const pool = await getPgPool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO nirbhaya_users (id, name, email, password_hash, role, two_factor_enabled, trusted_pin_set, trusted_pin_hash, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [
+        newUser.id,
+        newUser.name,
+        newUser.email,
+        newUser.passwordHash,
+        newUser.role,
+        newUser.twoFactorEnabled,
+        newUser.trustedPinSet,
+        newUser.trustedPinHash,
+        newUser.createdAt,
+      ]
+    );
+    return toPublicUser(newUser);
+  }
+
+  const store = getLocalStore();
   store.users.push(newUser);
-  persistStore(store);
+  persistLocalStore(store);
   return toPublicUser(newUser);
 }
 
-export function authenticateUser(email: string, password: string): UserProfile | null {
-  const store = getStore();
+export async function authenticateUser(
+  email: string,
+  password: string
+): Promise<UserProfile | null> {
   const norm = email.trim().toLowerCase();
+  const pool = await getPgPool();
+  if (pool) {
+    const res = await pool.query(
+      "SELECT * FROM nirbhaya_users WHERE LOWER(email) = LOWER($1) LIMIT 1",
+      [norm]
+    );
+    if (res.rows.length === 0) return null;
+    const row = res.rows[0] as Record<string, unknown>;
+    if (!verifyPasswordSync(password, String(row.password_hash))) return null;
+    return mapPgUserRow(row);
+  }
+
+  const store = getLocalStore();
   const found = store.users.find((u) => u.email.toLowerCase() === norm);
   if (!found) return null;
   if (!verifyPasswordSync(password, found.passwordHash)) return null;
   return toPublicUser(found);
 }
 
-export function updateUserSecurity(input: {
+export async function updateUserSecurity(input: {
   userId: string;
   twoFactorEnabled: boolean;
   trustedPin?: string | null;
-}): UserProfile | null {
-  const store = getStore();
+}): Promise<UserProfile | null> {
+  const pool = await getPgPool();
+  if (pool) {
+    if (input.trustedPin) {
+      await pool.query(
+        `UPDATE nirbhaya_users
+         SET two_factor_enabled = $1, trusted_pin_hash = $2, trusted_pin_set = true
+         WHERE id = $3`,
+        [input.twoFactorEnabled, hashSecretSync(input.trustedPin), input.userId]
+      );
+    } else {
+      await pool.query(
+        "UPDATE nirbhaya_users SET two_factor_enabled = $1 WHERE id = $2",
+        [input.twoFactorEnabled, input.userId]
+      );
+    }
+    return getUserById(input.userId);
+  }
+
+  const store = getLocalStore();
   const found = store.users.find((u) => u.id === input.userId);
   if (!found) return null;
   found.twoFactorEnabled = input.twoFactorEnabled;
@@ -906,6 +1532,6 @@ export function updateUserSecurity(input: {
     found.trustedPinHash = hashSecretSync(input.trustedPin);
     found.trustedPinSet = true;
   }
-  persistStore(store);
+  persistLocalStore(store);
   return toPublicUser(found);
 }

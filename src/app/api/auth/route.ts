@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "demo") {
-      const demoUser = getUserById(DEMO_USER_ID);
+      const demoUser = await getUserById(DEMO_USER_ID);
       if (!demoUser) {
         return NextResponse.json({ error: "Demo account unavailable." }, { status: 500 });
       }
@@ -64,14 +64,14 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (findUserByEmail(email)) {
+      if (await findUserByEmail(email)) {
         return NextResponse.json(
           { error: "An account with this email already exists." },
           { status: 409 }
         );
       }
 
-      const user = createUserAccount({
+      const user = await createUserAccount({
         name,
         email,
         password,
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
       const twoFactorEnabled = Boolean(body.twoFactorEnabled);
       const trustedPin = body.trustedPin ? String(body.trustedPin).trim() : null;
 
-      const updated = updateUserSecurity({
+      const updated = await updateUserSecurity({
         userId: targetUserId,
         twoFactorEnabled,
         trustedPin,
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
     // Default: login
     const email = String(body.email || "").trim();
     const password = String(body.password || "");
-    const user = authenticateUser(email, password);
+    const user = await authenticateUser(email, password);
     if (!user) {
       return NextResponse.json(
         { error: "Invalid email or password. Try the 1-Click Demo Account!" },

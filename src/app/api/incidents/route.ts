@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
     const cityParam = searchParams.get("city");
     const city = cityParam ? parseCity(cityParam) : undefined;
 
-    const incidents = listIncidents(city);
+    const incidents = await listIncidents(city);
     const checkpoints = city
       ? SAFETY_CHECKPOINTS.filter((c) => c.city === city)
       : SAFETY_CHECKPOINTS;
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
 
     const safeCategory = VALID_CATEGORIES.includes(category) ? category : "Poor Lighting";
 
-    const incident = createIncident({
+    const incident = await createIncident({
       city,
       title,
       category: safeCategory,

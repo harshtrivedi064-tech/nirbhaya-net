@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const scenarioId = searchParams.get("scenarioId") || CORRELATION_SCENARIOS[0].id;
-    const incidents = listIncidents();
+    const incidents = await listIncidents();
     const correlation = runCrossDomainCorrelation({ scenarioId }, incidents);
     return NextResponse.json({
       correlation,
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Record<string, unknown>;
-    const incidents = listIncidents();
+    const incidents = await listIncidents();
 
     if (body.customMessage && String(body.customMessage).trim().length > 0) {
       const msg = String(body.customMessage).trim();

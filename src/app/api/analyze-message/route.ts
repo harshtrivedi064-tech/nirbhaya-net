@@ -6,12 +6,14 @@ import {
   DIGITAL_SAMPLE_SCENARIOS,
 } from "@/lib/analyzer";
 import { getEffectiveUserId } from "@/lib/auth";
-import { recordRecentScan } from "@/lib/db";
+import { getStorageBackendStatus, recordRecentScan } from "@/lib/db";
 
 export async function GET() {
+  const storageBackend = await getStorageBackendStatus();
   return NextResponse.json({
     samples: DIGITAL_SAMPLE_SCENARIOS,
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    storageBackend,
   });
 }
 
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest) {
         captionText: message || undefined,
       });
       const { userId } = await getEffectiveUserId();
-      recordRecentScan({
+      await recordRecentScan({
         userId,
         messagePreview: `[Screenshot] ${result.message}`,
         severityScore: result.severityScore,
@@ -72,7 +74,7 @@ export async function POST(req: NextRequest) {
     const result = await analyzeMessageWithAI(message, sourcePlatform);
     const { userId } = await getEffectiveUserId();
 
-    recordRecentScan({
+    await recordRecentScan({
       userId,
       messagePreview: message,
       severityScore: result.severityScore,

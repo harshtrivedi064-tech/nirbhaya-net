@@ -21,7 +21,7 @@ import {
   ImagePlus,
   X,
 } from "lucide-react";
-import { DIGITAL_SAMPLE_SCENARIOS } from "@/lib/analyzer";
+import { DIGITAL_SAMPLE_SCENARIOS } from "@/lib/samples";
 import type {
   DigitalAnalysisResult,
   EvidenceVaultItem,
