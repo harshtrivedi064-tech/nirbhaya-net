@@ -44,13 +44,52 @@ function sanitizeDbError(err: unknown): string {
   return msg.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[REDACTED_URL]").slice(0, 180);
 }
 
+function normalizeConnectionString(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  let cleaned = raw.trim().replace(/^["']|["']$/g, "");
+  const schemeIdx = cleaned.indexOf("://");
+  const lastAt = cleaned.lastIndexOf("@");
+  if (schemeIdx !== -1 && lastAt > schemeIdx + 3) {
+    const scheme = cleaned.slice(0, schemeIdx + 3);
+    const auth = cleaned.slice(schemeIdx + 3, lastAt);
+    const rest = cleaned.slice(lastAt + 1);
+    const colonIdx = auth.indexOf(":");
+    if (colonIdx !== -1) {
+      const user = auth.slice(0, colonIdx);
+      const pass = auth.slice(colonIdx + 1);
+      let decodedPass = pass;
+      try {
+        decodedPass = decodeURIComponent(pass);
+      } catch {
+        decodedPass = pass;
+      }
+      cleaned = `${scheme}${user}:${encodeURIComponent(decodedPass)}@${rest}`;
+    }
+  }
+  return cleaned;
+}
+
 function getConnectionString(): string | undefined {
-  return (
+  return normalizeConnectionString(
     process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.SUPABASE_DB_URL ||
-    undefined
+      process.env.POSTGRES_URL ||
+      process.env.SUPABASE_DB_URL ||
+      undefined
   );
+}
+
+function getSafeDbHost(connStr: string | undefined): string | null {
+  if (!connStr) return null;
+  try {
+    const u = new URL(connStr);
+    return u.hostname || null;
+  } catch {
+    const atIdx = connStr.lastIndexOf("@");
+    if (atIdx !== -1) {
+      return connStr.slice(atIdx + 1).split(/[/:]/)[0] || null;
+    }
+    return "invalid-url-format";
+  }
 }
 
 function getStoragePath(): string {
@@ -873,9 +912,15 @@ export async function getStorageBackendStatus(): Promise<"supabase-postgres" | "
   return pool ? "supabase-postgres" : "local-fallback";
 }
 
-export function getDbDiagnostic(): { dbConfigured: boolean; dbError: string | null } {
+export function getDbDiagnostic(): {
+  dbConfigured: boolean;
+  dbHost: string | null;
+  dbError: string | null;
+} {
+  const connStr = getConnectionString();
   return {
-    dbConfigured: Boolean(getConnectionString()),
+    dbConfigured: Boolean(connStr),
+    dbHost: getSafeDbHost(connStr),
     dbError: globalThis.__nirbhayaPgLastError || null,
   };
 }

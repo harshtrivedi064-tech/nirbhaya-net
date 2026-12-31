@@ -5,6 +5,7 @@ import {
   checkImpersonationRisk,
   DIGITAL_SAMPLE_SCENARIOS,
   getLastGeminiError,
+  getLastGeminiModel,
 } from "@/lib/analyzer";
 import { getEffectiveUserId } from "@/lib/auth";
 import { getDbDiagnostic, getStorageBackendStatus, recordRecentScan } from "@/lib/db";
@@ -15,9 +16,11 @@ export async function GET() {
   return NextResponse.json({
     samples: DIGITAL_SAMPLE_SCENARIOS,
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    geminiModel: getLastGeminiModel(),
     geminiError: getLastGeminiError(),
     storageBackend,
     dbConfigured: dbDiag.dbConfigured,
+    dbHost: dbDiag.dbHost,
     dbError: dbDiag.dbError,
   });
 }

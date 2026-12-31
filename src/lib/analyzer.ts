@@ -20,10 +20,54 @@ const SAFETY_SETTINGS_OFF = [
   },
 ];
 
+const GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-2.5-flash",
+];
+
 let lastGeminiError: string | null = null;
+let lastGeminiModelUsed: string | null = null;
 
 export function getLastGeminiError(): string | null {
   return lastGeminiError;
+}
+
+export function getLastGeminiModel(): string | null {
+  return lastGeminiModelUsed;
+}
+
+async function callGeminiJsonWithFallback(
+  apiKey: string,
+  contents: Parameters<GoogleGenAI["models"]["generateContent"]>[0]["contents"],
+  responseJsonSchema: Record<string, unknown>
+): Promise<string | null> {
+  const ai = new GoogleGenAI({ apiKey });
+  let errMsg: string | null = null;
+
+  for (const model of GEMINI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          safetySettings: SAFETY_SETTINGS_OFF,
+          responseMimeType: "application/json",
+          responseJsonSchema,
+        },
+      });
+      if (response.text) {
+        lastGeminiError = null;
+        lastGeminiModelUsed = model;
+        return response.text;
+      }
+    } catch (err) {
+      errMsg = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
+    }
+  }
+
+  lastGeminiError = errMsg || "Gemini returned an empty response.";
+  return null;
 }
 import type {
   DigitalAnalysisResult,
@@ -360,77 +404,72 @@ export async function analyzeMessageWithAI(
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: `You are NirbhayaNet DigitalShield, an expert trauma-informed women's digital & physical safety forensics AI.
+    const responseText = await callGeminiJsonWithFallback(
+      apiKey,
+      `You are NirbhayaNet DigitalShield, an expert trauma-informed women's digital & physical safety forensics AI.
 Analyze the following ${sourcePlatform} message (which may be in English, Hindi, or Hinglish).
 Return exact verbatim substrings from the message in highlightedPhrases, explain why each phrase is dangerous or manipulative, compute severityScore (0-100), confidenceScore (0-100), detectedTone, intentSummary, dimensionScores (0-100 for psychologicalPressure, physicalStalkingRisk, privacyDoxxingRisk, identityDeceptionRisk), categories from [Harassment, Stalking, Coercion, Impersonation, Doxxing, Safe], physical landmarks in extractedLocations, time cues in extractedTimeCues, and concise explainable reasoning.
 
 Message:
 """${message}"""`,
-      config: {
-        safetySettings: SAFETY_SETTINGS_OFF,
-        responseMimeType: "application/json",
-        responseJsonSchema: {
-          type: Type.OBJECT,
-          properties: {
-            severityScore: { type: Type.INTEGER },
-            confidenceScore: { type: Type.INTEGER },
-            detectedTone: { type: Type.STRING },
-            intentSummary: { type: Type.STRING },
-            categories: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            dimensionScores: {
-              type: Type.OBJECT,
-              properties: {
-                psychologicalPressure: { type: Type.INTEGER },
-                physicalStalkingRisk: { type: Type.INTEGER },
-                privacyDoxxingRisk: { type: Type.INTEGER },
-                identityDeceptionRisk: { type: Type.INTEGER },
-              },
-            },
-            reasoning: { type: Type.STRING },
-            highlightedPhrases: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  phrase: { type: Type.STRING },
-                  category: { type: Type.STRING },
-                  explanation: { type: Type.STRING },
-                },
-              },
-            },
-            extractedLocations: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            extractedTimeCues: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
+      {
+        type: Type.OBJECT,
+        properties: {
+          severityScore: { type: Type.INTEGER },
+          confidenceScore: { type: Type.INTEGER },
+          detectedTone: { type: Type.STRING },
+          intentSummary: { type: Type.STRING },
+          categories: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          dimensionScores: {
+            type: Type.OBJECT,
+            properties: {
+              psychologicalPressure: { type: Type.INTEGER },
+              physicalStalkingRisk: { type: Type.INTEGER },
+              privacyDoxxingRisk: { type: Type.INTEGER },
+              identityDeceptionRisk: { type: Type.INTEGER },
             },
           },
-          propertyOrdering: [
-            "severityScore",
-            "confidenceScore",
-            "detectedTone",
-            "intentSummary",
-            "categories",
-            "dimensionScores",
-            "reasoning",
-            "highlightedPhrases",
-            "extractedLocations",
-            "extractedTimeCues",
-          ],
+          reasoning: { type: Type.STRING },
+          highlightedPhrases: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                phrase: { type: Type.STRING },
+                category: { type: Type.STRING },
+                explanation: { type: Type.STRING },
+              },
+            },
+          },
+          extractedLocations: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          extractedTimeCues: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
         },
-      },
-    });
+        propertyOrdering: [
+          "severityScore",
+          "confidenceScore",
+          "detectedTone",
+          "intentSummary",
+          "categories",
+          "dimensionScores",
+          "reasoning",
+          "highlightedPhrases",
+          "extractedLocations",
+          "extractedTimeCues",
+        ],
+      }
+    );
 
-    if (!response.text) return baseline;
-    const parsed = JSON.parse(response.text) as {
+    if (!responseText) return baseline;
+    const parsed = JSON.parse(responseText) as {
       severityScore?: number;
       confidenceScore?: number;
       detectedTone?: string;
@@ -562,10 +601,9 @@ export async function analyzeScreenshotWithAI(input: {
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: [
+    const responseText = await callGeminiJsonWithFallback(
+      apiKey,
+      [
         {
           role: "user",
           parts: [
@@ -586,70 +624,66 @@ ${input.captionText ? `User context note: ${input.captionText}` : ""}`,
           ],
         },
       ],
-      config: {
-        safetySettings: SAFETY_SETTINGS_OFF,
-        responseMimeType: "application/json",
-        responseJsonSchema: {
-          type: Type.OBJECT,
-          properties: {
-            extractedTranscript: { type: Type.STRING },
-            severityScore: { type: Type.INTEGER },
-            confidenceScore: { type: Type.INTEGER },
-            detectedTone: { type: Type.STRING },
-            intentSummary: { type: Type.STRING },
-            categories: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            dimensionScores: {
-              type: Type.OBJECT,
-              properties: {
-                psychologicalPressure: { type: Type.INTEGER },
-                physicalStalkingRisk: { type: Type.INTEGER },
-                privacyDoxxingRisk: { type: Type.INTEGER },
-                identityDeceptionRisk: { type: Type.INTEGER },
-              },
-            },
-            reasoning: { type: Type.STRING },
-            highlightedPhrases: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  phrase: { type: Type.STRING },
-                  category: { type: Type.STRING },
-                  explanation: { type: Type.STRING },
-                },
-              },
-            },
-            extractedLocations: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            extractedTimeCues: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
+      {
+        type: Type.OBJECT,
+        properties: {
+          extractedTranscript: { type: Type.STRING },
+          severityScore: { type: Type.INTEGER },
+          confidenceScore: { type: Type.INTEGER },
+          detectedTone: { type: Type.STRING },
+          intentSummary: { type: Type.STRING },
+          categories: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          dimensionScores: {
+            type: Type.OBJECT,
+            properties: {
+              psychologicalPressure: { type: Type.INTEGER },
+              physicalStalkingRisk: { type: Type.INTEGER },
+              privacyDoxxingRisk: { type: Type.INTEGER },
+              identityDeceptionRisk: { type: Type.INTEGER },
             },
           },
-          propertyOrdering: [
-            "extractedTranscript",
-            "severityScore",
-            "confidenceScore",
-            "detectedTone",
-            "intentSummary",
-            "categories",
-            "dimensionScores",
-            "reasoning",
-            "highlightedPhrases",
-            "extractedLocations",
-            "extractedTimeCues",
-          ],
+          reasoning: { type: Type.STRING },
+          highlightedPhrases: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                phrase: { type: Type.STRING },
+                category: { type: Type.STRING },
+                explanation: { type: Type.STRING },
+              },
+            },
+          },
+          extractedLocations: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          extractedTimeCues: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
         },
-      },
-    });
+        propertyOrdering: [
+          "extractedTranscript",
+          "severityScore",
+          "confidenceScore",
+          "detectedTone",
+          "intentSummary",
+          "categories",
+          "dimensionScores",
+          "reasoning",
+          "highlightedPhrases",
+          "extractedLocations",
+          "extractedTimeCues",
+        ],
+      }
+    );
 
-    if (!response.text) return baseline;
-    const parsed = JSON.parse(response.text) as {
+    if (!responseText) return baseline;
+    const parsed = JSON.parse(responseText) as {
       extractedTranscript?: string;
       severityScore?: number;
       confidenceScore?: number;
